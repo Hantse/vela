@@ -1,5 +1,7 @@
 # Monter le prototype Vela
 
+Télécharge [les STL de la version publiée](https://github.com/Hantse/vela/releases/latest/download/vela-stl.zip). Pour une version antérieure, choisis son archive et son guide dans [les notes de version](https://github.com/Hantse/vela/releases).
+
 Le [modèle interactif](../Visite.html) se consulte après téléchargement dans un navigateur. Les repères correspondent aux fichiers [STL](../STL/) et aux corps du [STEP](../Scanner.step). Les références R, RE, RB et RS sont des composants ou des enveloppes de contrôle. Les câbles et la majeure partie de la visserie ne sont pas représentés.
 
 ## 1. Valider les composants avant la grande impression

@@ -1,6 +1,8 @@
 name: Vela
 on:
   push:
+    branches: ['**']
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
   pull_request:
   workflow_dispatch:
     inputs:
@@ -119,6 +121,39 @@ jobs:
           name: vela-node-${{ matrix.platform }}
           path: kit/
           if-no-files-found: error
+
+  pi-release:
+    if: github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted
+    uses: ./.github/workflows/pi-image.yml
+
+  release:
+    name: Publier la version GitHub
+    if: github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted
+    needs: [pi, mecanique, reconstruction, pi-release]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    concurrency: vela-release-${{ github.ref }}
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          path: artifacts
+          digest-mismatch: error
+      - name: Préparer les fichiers de cette révision et vérifier les empreintes
+        run: |
+          python3 .github/package_release.py artifacts dist
+          (cd dist && sha256sum --check SHA256SUMS.txt)
+      - name: Publier après transfert de tous les fichiers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)" = "$GITHUB_SHA"
+          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag \
+            --title "Vela $GITHUB_REF_NAME" --notes-file release-notes.md
 
   image:
     if: github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)

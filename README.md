@@ -5,13 +5,19 @@
 
 # Vela · Scanner 3D à imprimer
 
-[Découvrir Vela en 3D](https://hantse.github.io/vela/) · [Guide de montage](docs/Montage.md) · [Documentation](docs/README.md) · [Télécharger les pièces](https://hantse.github.io/vela/Vela.zip)
+[Découvrir Vela en 3D](https://hantse.github.io/vela/) · [Guide de montage](docs/Montage.md) · [Documentation](docs/README.md) · [Téléchargements](https://hantse.github.io/vela/#telechargements)
 
 Pose l’objet sur le plateau, règle le bras à l’horizontale puis lance un scan depuis ton navigateur. Le Raspberry Pi Zero 2 W commande les deux axes et enregistre les photos. Un PC peut ensuite les récupérer sur le réseau privé, reconstruire le maillage et le renvoyer au Pi.
 
 ![Gravure Vela sur la face du socle](docs/gravure.png)
 
 **Prototype numérique.** Le montage réel, la tenue du bras, la durée de vie des engrenages et la qualité de reconstruction n’ont pas encore été mesurés. Commencer par vérifier les composants et les ajustements sur de petites pièces.
+
+## Télécharger la dernière version
+
+[Image Pi Zero 2 W](https://github.com/Hantse/vela/releases/latest/download/vela-pi-zero-2-w-arm64.img.xz) · [Nœud Windows x64](https://github.com/Hantse/vela/releases/latest/download/vela-node-windows-x64.zip) · [Nœud Linux x64](https://github.com/Hantse/vela/releases/latest/download/vela-node-linux-x64.zip) · [13 STL](https://github.com/Hantse/vela/releases/latest/download/vela-stl.zip) · [SHA-256](https://github.com/Hantse/vela/releases/latest/download/SHA256SUMS.txt)
+
+Pour conserver la même version du Pi et du nœud, choisis les deux fichiers sur [la même fiche de version](https://github.com/Hantse/vela/releases).
 
 ## Explorer le modèle
 
@@ -83,6 +89,19 @@ Chaque envoi sur `master` déclenche trois workflows.
 Pour essayer le site en local, exécuter `python site/build.py _site` puis `python -m http.server 8000 --bind 127.0.0.1 --directory _site`. Ouvrir [localhost](http://127.0.0.1:8000/). Le site utilise les exports de la révision courante et ne nécessite aucun accès au Pi.
 
 La construction du conteneur de reconstruction est disponible sur déclenchement manuel du workflow Vela. La publication sur GHCR reste facultative. Garder les scans et les secrets hors du dépôt.
+
+### Publier une version
+
+Après les essais sur `master`, créer un tag Git de la forme `vX.Y.Z` sur le commit retenu et pousser ce tag. Exemple pour une future version 0.1.1.
+
+```sh
+git tag -a v0.1.1 -m "Vela 0.1.1"
+git push origin v0.1.1
+```
+
+Le [workflow Vela](.github/workflows/build.yml) reconstruit les pièces, le logiciel et l’image du Pi à partir du même tag. Il vérifie l’empreinte de l’image, la liste des STL et les liens du site avant de publier les fichiers sur GitHub Releases. Les liens du site suivent la dernière version publique. Un push de branche seul ne publie aucune release.
+
+Si un transfert échoue, vérifier les journaux et les brouillons dans GitHub Releases avant de relancer les tâches en échec. Conserver les tags déjà publiés et choisir un nouveau numéro pour une correction.
 
 ## Licences
 

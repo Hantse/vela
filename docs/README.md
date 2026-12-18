@@ -1,6 +1,6 @@
 # Construire et utiliser Vela
 
-[Explorer le scanner en 3D](https://hantse.github.io/vela/) · [Dépôt](../README.md) · [Liste d’achats](../Nomenclature.csv)
+[Explorer le scanner en 3D](https://hantse.github.io/vela/) · [Téléchargements](https://hantse.github.io/vela/#telechargements) · [Dépôt](../README.md) · [Liste d’achats](../Nomenclature.csv)
 
 | Étape | Guide |
 |---|---|

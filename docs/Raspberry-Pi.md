@@ -1,6 +1,6 @@
 # Vela sur Raspberry Pi Zero 2 W
 
-**Carte microSD neuve ou à réinitialiser** · Utilise l’image préparée par GitHub Actions. L’écriture efface le support sélectionné.
+**Carte microSD neuve ou à réinitialiser** · Utilise l’[image de la dernière version de Vela](https://github.com/Hantse/vela/releases/latest/download/vela-pi-zero-2-w-arm64.img.xz). L’écriture efface le support sélectionné.
 
 **Pi déjà configuré** · Utilise [la mise à jour par SSH](#installer-ou-mettre-à-jour-par-ssh) pour conserver le système et les scans.
 
@@ -8,8 +8,8 @@ Dans les deux cas, Vela démarre en simulation. Fais le premier essai sans alime
 
 ## Écrire l’image sur une carte
 
-1. Dans l’onglet **Actions** du dépôt, ouvre **Vela Raspberry Pi OS** puis une exécution réussie du commit souhaité. Télécharge l’artefact `vela-pi-zero-2-w-arm64` et décompresse le ZIP. Il contient l’image `vela-pi-zero-2-w-arm64.img.xz`, son fichier `.sha256` et `provenance.txt`. Conserve le fichier XZ compressé.
-2. Vérifie l’empreinte dans le dossier extrait. Sous PowerShell, exécute les commandes ci-dessous. Sous Linux, utilise `sha256sum -c vela-pi-zero-2-w-arm64.img.xz.sha256`.
+1. Télécharge [l’image compressée](https://github.com/Hantse/vela/releases/latest/download/vela-pi-zero-2-w-arm64.img.xz) et [son empreinte SHA-256](https://github.com/Hantse/vela/releases/latest/download/vela-pi-zero-2-w-arm64.img.xz.sha256) dans le même dossier. Garde les noms d’origine et conserve le fichier XZ compressé. Les [versions précédentes](https://github.com/Hantse/vela/releases) donnent accès aux fichiers de chaque révision.
+2. Vérifie l’empreinte dans le dossier de téléchargement. Sous PowerShell, exécute les commandes ci-dessous. Sous Linux, utilise `sha256sum -c vela-pi-zero-2-w-arm64.img.xz.sha256`.
 
     ```powershell
     $image = 'vela-pi-zero-2-w-arm64.img.xz'
@@ -55,7 +55,7 @@ Le déploiement refuse d’arrêter une capture ou un service encore en mode ré
 
 ## Construire sa propre image
 
-Le workflow [pi-image.yml](../.github/workflows/pi-image.yml) s’exécute à chaque envoi sur `master` ou manuellement avec **Run workflow**. L’artefact est conservé sept jours. Le temps dépend du réseau et de la compilation. Prévoir environ 10 à 25 minutes comme estimation initiale. Le délai maximal du job est de 45 minutes.
+Le workflow [pi-image.yml](../.github/workflows/pi-image.yml) s’exécute à chaque envoi sur `master` ou manuellement avec **Run workflow**. Le fichier de test dans Actions est conservé sept jours. Les [images publiées avec les versions](https://github.com/Hantse/vela/releases) restent disponibles indépendamment de ce délai. Le temps dépend du réseau et de la compilation. Prévoir environ 10 à 25 minutes comme estimation initiale. Le délai maximal du job est de 45 minutes.
 
 Pour reproduire la construction sur un PC Ubuntu 24.04 x86-64, prévoir 10 Go libres, Python 3, Git, Rust stable avec rustup, le SDK .NET 10, un noyau avec loop et ext4 et les droits `sudo`. Depuis la racine du dépôt, sur un système de fichiers Linux, exécute les commandes suivantes.
 
