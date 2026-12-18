@@ -5,6 +5,7 @@ import hashlib
 import os
 import re
 import shutil
+import subprocess
 import sys
 import zipfile
 
@@ -33,17 +34,12 @@ def package(artifacts, out, repo, tag, sha):
     source = f"{base}/tree/{sha}"
     out.mkdir(exist_ok=False)
 
-    image = "vela-pi-zero-2-w-arm64"
-    folder = artifacts / image
-    xz = folder / (image + ".img.xz")
-    checksum = folder / (xz.name + ".sha256")
-    provenance = folder / "provenance.txt"
-    if f"Vela {sha}" not in provenance.read_text().splitlines():
-        raise ValueError("L’image du Pi provient d’une autre révision")
-    if checksum.read_text().split() != [digest(xz), xz.name]:
-        raise ValueError("Empreinte de l’image du Pi incorrecte")
-    for path in (xz, checksum, provenance):
-        shutil.copyfile(path, out / path.name)
+    for arch in ("arm64", "armhf"):
+        name = f"scanner-pi-{arch}"
+        kit = artifacts / name / (name + ".tar.gz")
+        subprocess.run([sys.executable, "pi/deploy.py", "--check", str(kit), "--arch", arch],
+                       check=True)
+        shutil.copyfile(kit, out / kit.name)
 
     licenses = ["LICENSE.md", "LICENSES/GPL-3.0-only.txt", "LICENSES/CERN-OHL-S-2.0.txt"]
     for platform, ext in (("linux-x64", ""), ("windows-x64", ".exe")):
@@ -71,17 +67,17 @@ def package(artifacts, out, repo, tag, sha):
     (out / "SHA256SUMS.txt").write_text(checksums, encoding="utf-8", newline="\n")
     links = set(re.findall(re.escape(base) + r'/releases/latest/download/([^"]+)',
                            Path("site/index.html").read_text(encoding="utf-8")))
-    expected = {p.name for p in out.iterdir()} - {"provenance.txt"}
-    if not expected <= links or any(not (out / name).is_file() for name in links):
+    expected = {p.name for p in out.iterdir()}
+    if links != expected:
         raise ValueError(f"Liens de téléchargement incohérents {links ^ expected}")
 
     notes = f"""**Vela {tag}** · Prototype numérique · [Sources]({source})
 
-- **Raspberry Pi Zero 2 W** · Écris le fichier `.img.xz` sur une microSD dédiée. Le premier démarrage se fait en simulation. [Installation]({base}/blob/{tag}/docs/Raspberry-Pi.md)
+- **Raspberry Pi Zero 2 W** · Sur ton Pi, vérifie le système avec `dpkg --print-architecture`. Installe le kit `scanner-pi-arm64.tar.gz` ou `scanner-pi-armhf.tar.gz` correspondant. Vela démarre en simulation. [Installation]({base}/blob/{tag}/docs/Raspberry-Pi.md)
 - **Reconstruction** · Choisis l’archive Windows ou Linux x64. COLMAP avec CUDA et Tailscale sont à installer séparément. [Connexion au Pi]({base}/blob/{tag}/docs/Noeud.md)
 - **Impression** · `vela-stl.zip` regroupe les {len(pieces)} STL, la liste d’achats et les sources mécaniques. [Guide de montage]({base}/blob/{tag}/docs/Montage.md)
 
-Vérifie les téléchargements avec `SHA256SUMS.txt`. La provenance de l’image est dans `provenance.txt`. Le montage physique et le calcul GPU restent à valider.
+Vérifie les téléchargements avec `SHA256SUMS.txt`. Le montage physique et le calcul GPU restent à valider.
 """
     (out.parent / "release-notes.md").write_text(notes, encoding="utf-8")
 

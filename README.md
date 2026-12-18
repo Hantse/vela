@@ -15,7 +15,7 @@ Pose l’objet sur le plateau, règle le bras à l’horizontale puis lance un s
 
 ## Télécharger la dernière version
 
-[Image Pi Zero 2 W](https://github.com/Hantse/vela/releases/latest/download/vela-pi-zero-2-w-arm64.img.xz) · [Nœud Windows x64](https://github.com/Hantse/vela/releases/latest/download/vela-node-windows-x64.zip) · [Nœud Linux x64](https://github.com/Hantse/vela/releases/latest/download/vela-node-linux-x64.zip) · [13 STL](https://github.com/Hantse/vela/releases/latest/download/vela-stl.zip) · [SHA-256](https://github.com/Hantse/vela/releases/latest/download/SHA256SUMS.txt)
+[Kit Pi 64 bits](https://github.com/Hantse/vela/releases/latest/download/scanner-pi-arm64.tar.gz) · [Kit Pi 32 bits](https://github.com/Hantse/vela/releases/latest/download/scanner-pi-armhf.tar.gz) · [Nœud Windows x64](https://github.com/Hantse/vela/releases/latest/download/vela-node-windows-x64.zip) · [Nœud Linux x64](https://github.com/Hantse/vela/releases/latest/download/vela-node-linux-x64.zip) · [13 STL](https://github.com/Hantse/vela/releases/latest/download/vela-stl.zip) · [SHA-256](https://github.com/Hantse/vela/releases/latest/download/SHA256SUMS.txt)
 
 Pour conserver la même version du Pi et du nœud, choisis les deux fichiers sur [la même fiche de version](https://github.com/Hantse/vela/releases).
 
@@ -42,7 +42,7 @@ Télécharger et ouvrir [Visite.html](Visite.html) dans un navigateur avec WebGL
 
 ## Prise de vues et reconstruction
 
-1. **Installer le Pi** avec [l’image microSD ou le déploiement SSH](docs/Raspberry-Pi.md). Le service démarre en simulation. Vérifier la caméra, le sens de rotation et la retenue du bras avant le premier essai réel.
+1. **Installer Vela** sur un Pi déjà configuré avec le [kit adapté à Raspberry Pi OS](docs/Raspberry-Pi.md). Le service démarre en simulation. Vérifier la caméra, le sens de rotation et la retenue du bras avant le premier essai réel.
 2. **Lancer un scan** dans [l’application Blazor](logiciel/LIRE-MOI.md) servie par l’API Rust. Les quatre profils génèrent 16, 24, 120 ou 648 images. L’application affiche la progression et le temps restant. Le premier tour peut fournir un aperçu approximatif par silhouettes.
 3. **Reconstruire sur PC** avec le [nœud Rust pour Windows ou Linux](docs/Noeud.md) et COLMAP avec CUDA. Une fois le nœud connecté au Pi via Tailscale, choisis **Reconstruire** dans l’historique d’un scan réel. Suis le calcul puis télécharge le PLY. Pour travailler hors ligne, utilise l’export ZIP et [l’outil en ligne de commande](reconstruction/README.md).
 
@@ -78,12 +78,11 @@ Les paramètres de fabrication se trouvent dans plateau.py, socle.py, elevation.
 
 ## Construction sur GitHub
 
-Chaque envoi sur `master` déclenche trois workflows.
+Chaque envoi sur `master` déclenche deux workflows.
 
 | Exécution | Fichiers ou résultat |
 |---|---|
 | [Vela](https://github.com/Hantse/vela/actions/workflows/build.yml) | Géométrie, kits du Pi arm64 et armhf, nœud et outil de reconstruction Windows et Linux |
-| [Vela Raspberry Pi OS](https://github.com/Hantse/vela/actions/workflows/pi-image.yml) | Image microSD arm64 compressée, contrôle sous QEMU et empreinte SHA-256 |
 | [Présentation de Vela](https://github.com/Hantse/vela/actions/workflows/pages.yml) | Site statique et téléchargements sur GitHub Pages |
 
 Pour essayer le site en local, exécuter `python site/build.py _site` puis `python -m http.server 8000 --bind 127.0.0.1 --directory _site`. Ouvrir [localhost](http://127.0.0.1:8000/). Le site utilise les exports de la révision courante et ne nécessite aucun accès au Pi.
@@ -92,14 +91,14 @@ La construction du conteneur de reconstruction est disponible sur déclenchement
 
 ### Publier une version
 
-Après les essais sur `master`, créer un tag Git de la forme `vX.Y.Z` sur le commit retenu et pousser ce tag. Exemple pour une future version 0.1.1.
+Après les essais sur `master`, créer un tag Git de la forme `vX.Y.Z` sur le commit retenu et pousser ce tag. Exemple pour une future version 0.1.2.
 
 ```sh
-git tag -a v0.1.1 -m "Vela 0.1.1"
-git push origin v0.1.1
+git tag -a v0.1.2 -m "Vela 0.1.2"
+git push origin v0.1.2
 ```
 
-Le [workflow Vela](.github/workflows/build.yml) reconstruit les pièces, le logiciel et l’image du Pi à partir du même tag. Il vérifie l’empreinte de l’image, la liste des STL et les liens du site avant de publier les fichiers sur GitHub Releases. Les liens du site suivent la dernière version publique. Un push de branche seul ne publie aucune release.
+Le [workflow Vela](.github/workflows/build.yml) reconstruit les pièces, les nœuds PC et les deux kits du Pi à partir du même tag. Il vérifie les kits, la liste des STL et les liens du site avant de publier les fichiers sur GitHub Releases. Les liens du site suivent la dernière version publique. Un push de branche seul ne publie aucune release.
 
 Si un transfert échoue, vérifier les journaux et les brouillons dans GitHub Releases avant de relancer les tâches en échec. Conserver les tags déjà publiés et choisir un nouveau numéro pour une correction.
 
