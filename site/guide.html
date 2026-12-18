@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="source" content="$source">
+  <title>$title · Vela documentation</title>
+  <link rel="icon" href="${base}assets/vela-icon.svg">
+  <link rel="stylesheet" href="${base}style.css">
+  <link rel="stylesheet" href="${base}docs.css">
+  <script defer src="${base}docs.js"></script>
+</head>
+<body id="top">
+<a class="skip" href="#guide">Skip to content</a>
+<header class="wrap">
+  <a class="word" href="$base"><img src="${base}assets/vela.svg" alt="Vela" width="120" height="37"></a>
+  <a class="docs-title" href="${base}docs/">Documentation</a>
+  <div class="project-links" role="navigation" aria-label="Project">
+    <a href="$base">Scanner</a>
+    <a href="${base}#components">Components</a>
+    <a href="${base}#downloads">Downloads</a>
+    <a href="https://github.com/Hantse/vela">GitHub <span aria-hidden="true">↗</span></a>
+  </div>
+</header>
+<div class="wrap guide-layout">
+  <details class="book" open>
+    <summary>All guides</summary>
+    <div role="navigation" aria-label="All guides">$navigation</div>
+  </details>
+  $sections
+  <main id="guide">
+    <div class="eyebrow"><em></em>$category</div>
+    <div class="prose">$content</div>
+    <div class="pager" role="navigation" aria-label="Adjacent guides">$pager</div>
+  </main>
+</div>
+<footer><div class="wrap">
+  <a class="word" href="$base"><img src="${base}assets/vela-light.svg" alt="Vela" width="120" height="37"></a>
+  <span>Hardware CERN-OHL-S-2.0 &nbsp; / &nbsp; Software GPL-3.0</span>
+  <a href="${base}#components">Components</a>
+  <a href="${base}#downloads">Downloads</a>
+  <a href="#top">Back to top ↑</a>
+</div></footer>
+</body>
+</html>

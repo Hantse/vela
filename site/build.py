@@ -1,8 +1,4 @@
-"""Assemble le site autonome à partir de la révision courante du scanner.
-
-Depuis le dépôt, lancer python site/build.py _site puis python -m http.server -d _site.
-Aucun téléchargement ou outil de CAO nécessaire.
-"""
+"""Build the static site after installing site/requirements.txt. No CAD tools required."""
 # SPDX-License-Identifier: GPL-3.0-only
 from pathlib import Path
 import base64
@@ -12,6 +8,8 @@ import re
 import shutil
 import sys
 import zipfile
+
+from guides import build_guides
 
 SITE = Path(__file__).resolve().parent
 ROOT = SITE.parent
@@ -25,11 +23,12 @@ shutil.copytree(SITE / "assets", ASSETS, dirs_exist_ok=True)
 logos = [ROOT / "docs" / "logo" / name for name in ("vela-gravure.svg", "vela-symbole.svg")]
 for logo in logos:
     shutil.copyfile(logo, ASSETS / logo.name)
-for path in ("index.html", "style.css", "site.js", "scene.js"):
+for path in ("index.html", "style.css", "site.js", "scene.js", "docs.css", "docs.js"):
     shutil.copyfile(SITE / path, OUT / path)
 for path in ("three.module.min.js", "three.core.min.js", "OrbitControls.js", "three-LICENSE.txt"):
     shutil.copyfile(VENDOR / path, ASSETS / path)
-shutil.copyfile(ROOT / "docs/vela-targets-a4.pdf", OUT / "vela-targets-a4.pdf")
+for path in ("vela-targets-a4.pdf", "vela-check-cube-50mm.stl"):
+    shutil.copyfile(ROOT / "docs" / path, OUT / path)
 for path in ("Visite.html", "Nomenclature.csv", "Scanner.step", "LICENSE.md"):
     shutil.copyfile(ROOT / path, OUT / path)
 shutil.copytree(ROOT / "LICENSES", OUT / "LICENSES", dirs_exist_ok=True)
@@ -80,4 +79,5 @@ with (ROOT / "Nomenclature.csv").open(encoding="utf-8-sig", newline="") as file:
 assert {s.stem for s in stls} <= {item["name"] for item in model}
 data = dict(axes=axes, model=model, parts=[s.name for s in stls], hardware=rows)
 (ASSETS / "data.js").write_text("window.VELA=" + json.dumps(data) + ";\n", encoding="utf-8")
+build_guides(ROOT, OUT)
 print(f"{OUT} · {len(stls)} STL · {len(model)} solides · {len(rows)} fournitures")

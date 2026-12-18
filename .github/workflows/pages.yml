@@ -22,8 +22,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - run: python -m pip install -r site/requirements.txt
       - run: |
           python site/build.py _site
+          python site/test_docs.py _site
           test -s _site/index.html
           test -s _site/assets/scene.bin
           test -s _site/Visite.html

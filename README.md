@@ -5,7 +5,7 @@
 
 # Vela · An open-source turntable scanner
 
-[Interactive model](https://hantse.github.io/vela/) · [Components](https://hantse.github.io/vela/#components) · [Assembly guide](docs/Montage.md) · [Documentation](docs/README.md) · [Downloads](https://hantse.github.io/vela/#downloads)
+[Interactive model](https://hantse.github.io/vela/) · [Components](https://hantse.github.io/vela/#components) · [Assembly guide](docs/Montage.md) · [Documentation](https://hantse.github.io/vela/docs/) · [Downloads](https://hantse.github.io/vela/#downloads)
 
 Build a photogrammetry scanner with a Raspberry Pi Zero 2 W and a 3D printer. The Pi rotates the object, raises the camera between passes and captures a set of photos. A Windows or Linux PC can turn those photos into a PLY mesh and send it back to the Pi.
 
@@ -71,7 +71,14 @@ Dimensions are in millimetres with Z up and the origin at the centre of the turn
 
 ## Build and publish
 
-Pushes to `master` run [Vela CI](https://github.com/Hantse/vela/actions/workflows/build.yml) and [GitHub Pages](https://github.com/Hantse/vela/actions/workflows/pages.yml). Preview the site with `python site/build.py _site` and `python -m http.server 8000 --bind 127.0.0.1 --directory _site`, then open [localhost](http://127.0.0.1:8000/).
+Pushes to `master` run [Vela CI](https://github.com/Hantse/vela/actions/workflows/build.yml) and [GitHub Pages](https://github.com/Hantse/vela/actions/workflows/pages.yml). The site builds its documentation directly from the Markdown files. Register new guides in `site/guides.py`. To preview the site locally, run these commands from the repository root with Python 3.10 or later, then open [localhost](http://127.0.0.1:8000/).
+
+```sh
+python -m pip install -r site/requirements.txt
+python site/build.py _site
+python site/test_docs.py _site
+python -m http.server 8000 --bind 127.0.0.1 --directory _site
+```
 
 To publish a version, choose an unused `vX.Y.Z` identifier, tag a tested commit and push the tag. Replace the example version below before running the commands.
 

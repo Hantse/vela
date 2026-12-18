@@ -1,6 +1,6 @@
 # Build and operate Vela
 
-[Explore in 3D](https://hantse.github.io/vela/) · [Downloads](https://hantse.github.io/vela/#downloads) · [Repository](../README.md) · [Bill of materials](../Nomenclature.csv)
+[Explore in 3D](https://hantse.github.io/vela/) · [Downloads](https://hantse.github.io/vela/#downloads) · [Overview](../README.md) · [Bill of materials](../Nomenclature.csv)
 
 | Step | Guide |
 |---|---|

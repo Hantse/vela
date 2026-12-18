@@ -30,6 +30,7 @@
     <a href="#pieces">Parts</a>
     <a href="#components">Components</a>
     <a href="#logiciel">Software</a>
+    <a href="docs/">Docs</a>
     <a href="#telechargements">Downloads <svg><use href="#dl"/></svg></a>
   </nav>
   <a class="repo" href="https://github.com/Hantse/vela">GitHub <svg><use href="#out"/></svg></a>
@@ -73,7 +74,7 @@
     <div class="eyebrow"><em></em>01 &nbsp; / &nbsp; Assembly</div>
     <div class="spread">
       <h2>Build Vela<span>.</span></h2>
-      <a class="inline" href="https://github.com/Hantse/vela/blob/master/docs/Montage.md">Full guide <svg><use href="#out"/></svg></a>
+      <a class="inline" href="docs/assembly/">Full guide <svg><use href="#next"/></svg></a>
     </div>
     <p class="notice"><strong>Digital prototype.</strong> The physical build is still untested. Measure your hardware before printing the largest parts.</p>
     <div class="build">
@@ -140,18 +141,18 @@
     <div class="flow">
       <article><h3>Capture on the Pi</h3>
         <p>The Pi Zero 2 W controls both motors through a Waveshare HAT. The Blazor app talks to a Rust API on the Pi. Test in simulation first and set the arm level before each scan.</p>
-        <a class="inline" href="https://github.com/Hantse/vela/blob/master/docs/Raspberry-Pi.md">Install the Pi kit <svg><use href="#out"/></svg></a>
+        <a class="inline" href="docs/raspberry-pi/">Install the Pi kit <svg><use href="#next"/></svg></a>
       </article>
       <article><h3>Reconstruct on your PC</h3>
         <p>Start the Rust node on your PC and select “Reconstruire” in the French scan interface. The PC fetches your photos over Tailscale, runs COLMAP with CUDA and sends a PLY mesh back to the Pi.</p>
-        <a class="inline" href="https://github.com/Hantse/vela/blob/master/docs/Noeud.md">Set up the node <svg><use href="#out"/></svg></a>
+        <a class="inline" href="docs/pc-node/">Set up the node <svg><use href="#next"/></svg></a>
       </article>
     </div>
     <div class="targets" id="calibration">
       <div>
         <h3>Calibrate the camera</h3>
-        <p>Print both pages at 100%. Use the chessboard to estimate lens distortion and the marker disc to set the scale. Check the dimensions with the <a href="https://github.com/Hantse/vela/blob/master/docs/Calibration.md#5-run-an-automatic-cube-check">50 mm test cube</a>.</p>
-        <a class="inline" href="https://github.com/Hantse/vela/blob/master/docs/Calibration.md">Calibration guide <svg><use href="#out"/></svg></a>
+        <p>Print both pages at 100%. Use the chessboard to estimate lens distortion and the marker disc to set the scale. Check the dimensions with the <a href="docs/calibration/#5-run-an-automatic-cube-check">50 mm test cube</a>.</p>
+        <a class="inline" href="docs/calibration/">Calibration guide <svg><use href="#next"/></svg></a>
       </div>
       <img src="assets/targets.svg" width="270" height="154" alt="The removable marker disc beside the calibration chessboard">
       <a class="btn" href="vela-targets-a4.pdf" download>Print targets <small>PDF</small> <svg><use href="#dl"/></svg></a>
@@ -187,7 +188,8 @@
 <footer><div class="wrap">
   <a class="word" href="#projet"><img src="assets/vela-light.svg" alt="Vela" width="120" height="37"></a>
   <span>Hardware CERN-OHL-S-2.0 &nbsp; / &nbsp; Software GPL-3.0</span>
-  <a href="https://github.com/Hantse/vela/blob/master/LICENSE.md">Licenses <svg><use href="#out"/></svg></a>
+  <a href="docs/">Docs</a>
+  <a href="docs/licenses/">Licenses</a>
   <a href="https://github.com/Hantse/vela">GitHub <svg><use href="#out"/></svg></a>
 </div></footer>
 </body>
