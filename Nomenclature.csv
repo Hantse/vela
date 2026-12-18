@@ -1,0 +1,37 @@
+﻿Groupe;Qté;Article;Dimensions ou référence;Remarque
+Commande;1;Raspberry Pi Zero 2 W;65 × 30 mm;Avec connecteur GPIO mâle soudé 2 × 20
+Commande;1;Stepper Motor HAT Waveshare original SKU 15669;65 × 56 mm avec deux DRV8825;Exclure la révision B sans nouvelle vérification
+Commande;1;Carte microSD;Raspberry Pi OS;Dimensionner pour le nombre de séries
+Commande;2;Résistance de rappel;2,2 kΩ;Vers 3,3 V sur les deux nENBL si absentes du module
+Commande;4;Entretoise isolante M2,5;Hauteur 6 mm Ø5;Pi sur fond
+Commande;4;Vis M2,5 × 7;Tête basse;Par le dessous, prise 3 mm à vérifier
+Commande;4;Vis M2,5 × 4;Tête basse;Par le dessus, prise 2,4 mm à vérifier
+Commande;4;Pied antidérapant adhésif;Hauteur au moins 4 mm;Dégager les têtes du fond
+Énergie;1;Alimentation CC régulée externe;12 V nominal selon manuel du HAT;Courant et protection à dimensionner après vérification de la carte et des moteurs
+Énergie;1;Prise de panneau avec cordon vers le HAT;Percement Ø12,6 mm et paroi 3 mm;Vérifier polarité, fusible et connectique
+Motorisation;2;Moteur pas à pas bipolaire court;NEMA 17 42,3 × 42,3 × 23 mm 1,8° 4 fils;WOOWAIR proposé 1,3 A 15,5 N·cm. Vérifier arbre Ø5 saillie 20 à 22 mm
+Motorisation;2;Cordon moteur 4 fils;Brochage à contrôler sur réception;Câbles du kit si compatibles
+Motorisation;2;Vis pointeau sans tête M3 × 5 et écrou M3;Un jeu par pignon;P02 et E02
+Plateau;2;Roulement 608ZZ;8 × 22 × 7 mm;P03
+Plateau;1;Vis M8 × 45 tête fraisée 90° et écrou frein;Tête Ø18 maxi et partie lisse au passage des roulements;P01 et P04
+Plateau;4;Vis M3 × 14 tête fraisée 90°;Moteur du plateau;Vérifier la prise de filet utile
+Plateau;4;Insert thermique M3;Pour avant-trou Ø4,1 profondeur 7 mm;Ajuster selon référence réelle
+Plateau;4;Vis M3 × 10;Tête Ø6 maxi;Fixation P03 sur S01 via trappe de service
+Élévation;2;Vis M4 × 25 six pans creux et écrous frein;Tête Ø7 hauteur 4 mm;Fixation haute E01 sur S01
+Élévation;2;Vis M4 × 55 six pans creux et écrous frein;Tête Ø7 hauteur 4 mm;Fixation basse E05 + E01 sur S01
+Élévation;4;Vis M3 × 10 six pans creux;Tête Ø5,5 hauteur 3 mm;Moteur du bras, engagement 4,7 mm à vérifier
+Élévation;2;Roulement 685ZZ;5 × 11 × 5 mm;E03
+Élévation;1;Vis ou axe fileté M5 × 50, rondelle fine de portée et écrou frein;Portée lisse Ø5 à vérifier;Rondelle en appui sur la bague intérieure uniquement
+Élévation;1;Entretoise métallique;Ø7 alésage 5,1 longueur 8 mm;RE04 entre roulements
+Élévation;1;Entretoise métallique;Ø7 alésage 5,1 longueur 2 mm;RE05 entre roue et flasque
+Élévation;1;Vis M8 × 55 avec écrou frein et deux rondelles larges;Portée lisse sur le pivot;Ajuster le frein avant tout essai
+Élévation;1;Rondelle de friction;Ø26 alésage 8,5 épaisseur 3 mm;RE06 tenue sous charge à valider
+Élévation;1;Douille métallique lisse;Ø6 alésage 4,2 longueur 12,5 mm;RE07 butée dans la lumière
+Élévation;1;Vis M4 × 35 + écrou frein;Tête Ø8 maxi;Sur la douille RE07
+Bras;2;Vis M4 × 30 à tête basse + écrous frein et rondelles;Tête ISO 7380 de hauteur maxi 2,2 mm;Tête côté flasque, écrou à l'extérieur
+Bras;2;Vis M3 × 16 + 2 écrous frein et 4 rondelles au total;Jonction B01 et B02;Passage hors conduit
+Caméra;1;Arducam IMX519 16 MP avec boîtier ABS;Enveloppe B0371;Vérifier vis photo et orientation
+Caméra;1;Vis photo 1/4-20 UNC;Longueur 8 mm sous tête;Saillie visée 3 mm
+Caméra;1;Nappe CSI Pi Zero 22 vers 15 contacts;Longueur à mesurer au ruban sur prototype, ordre de grandeur 600 mm;Vérifier sens des contacts, boucle et stabilité du signal
+Câblage;1;Lot de guides souples et retenues adhésives;Selon chemin de nappe et faisceau;Hors engrenages
+Impression;1;Lot de filament et pièces d'essai;13 STL, PETG à évaluer;Supports et retrait selon trancheur

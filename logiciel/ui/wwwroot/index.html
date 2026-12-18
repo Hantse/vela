@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0c1016">
+  <title>Vela · Acquisition 3D</title>
+  <base href="/">
+  <link rel="preload" id="webassembly">
+  <link rel="stylesheet" href="app.css">
+  <link rel="icon" type="image/svg+xml" href="vela.svg">
+  <script type="importmap"></script>
+</head>
+<body>
+  <div id="app">
+    <div class="loading">
+      <img src="vela.svg" width="46" height="46" alt="Vela">
+      <span>Chargement de Vela…</span>
+      <div class="track"><div style="width:var(--blazor-load-percentage,0%)"></div></div>
+    </div>
+  </div>
+  <div id="blazor-error-ui" role="alert">
+    L’interface s’est interrompue. Le scan peut continuer sur le Pi.
+    <a href=".">Recharger</a>
+  </div>
+  <script src="_framework/blazor.webassembly#[.{fingerprint}].js"></script>
+</body>
+</html>

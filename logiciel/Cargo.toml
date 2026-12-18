@@ -1,0 +1,27 @@
+[package]
+name = "scanner-pi"
+version = "1.0.0"
+edition = "2024"
+publish = false
+license = "GPL-3.0-only"
+
+[dependencies]
+axum = "0.8"
+ctrlc = { version = "3", features = ["termination"] }
+fs2 = "0.4"
+getrandom = "0.2"
+subtle = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "sync", "time", "fs", "io-util"] }
+tokio-stream = "0.1"
+tokio-util = {version = "0.7", features = ["io"]}
+tower-http = { version = "0.6", features = ["fs", "set-header"] }
+zip = { version = "6", default-features = false }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gpiocdev = { version = "0.7.3", default-features = false, features = ["uapi_v2"] }
+
+[profile.release]
+strip = true
+opt-level = 2

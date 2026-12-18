@@ -1,0 +1,43 @@
+name: Vela Raspberry Pi OS
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vela-pi-image-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - name: Préparer le compilateur et les outils image
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-aarch64-linux-gnu qemu-user-static xz-utils
+          rustup target add aarch64-unknown-linux-gnu
+      - name: Compiler Vela et le site Blazor
+        run: sh logiciel/build-kit.sh arm64
+      - name: Intégrer Vela et vérifier le serveur ARM64 avec QEMU
+        run: bash pi/build-image.sh
+      - name: Vérifier le fichier à flasher
+        run: cd pi/dist && sha256sum --check vela-pi-zero-2-w-arm64.img.xz.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vela-pi-zero-2-w-arm64
+          path: pi/dist/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7

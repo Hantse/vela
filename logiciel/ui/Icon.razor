@@ -1,0 +1,26 @@
+<svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+     stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="@Path" fill="@(Name is "play" or "stop" ? "currentColor" : "none")" />
+</svg>
+
+@code {
+    [Parameter] public string Name { get; set; } = "";
+    string Path => Name switch
+    {
+        "cube" => "M12 2 3 7v10l9 5 9-5V7L12 2ZM3 7l9 5 9-5M12 12v10",
+        "wire" => "M3 7 12 2l9 5v10l-9 5-9-5V7ZM3 7l9 5 9-5M12 12v10M3 7l9 15 9-15H3Z",
+        "expand" => "M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6",
+        "chip" => "M5 5h14v14H5zM9 9h6v6H9zM8 2v3m8-3v3m-8 14v3m8-3v3M2 8h3m-3 8h3M19 8h3m-3 8h3",
+        "focus" => "M3 9V5q0-2 2-2h4m6 0h4q2 0 2 2v4m0 6v4q0 2-2 2h-4m-6 0H5q-2 0-2-2v-4M7 12a5 5 0 1 1 10 0a5 5 0 1 1-10 0",
+        "rotate" => "M2 12a10 5 0 1 1 10 5H5m3-3-3 3 3 3",
+        "arm" => "M3 19h18M3 19 18 4M14 19a11 11 0 0 0-3.2-7.8",
+        "camera" => "M3 6h4l2-3h6l2 3h4q1 0 1 2v10q0 2-2 2H4q-2 0-2-2V8q0-2 1-2M8 13a4 4 0 1 1 8 0a4 4 0 1 1-8 0",
+        "sliders" => "M3 7h3m6 0h9M6 7a3 3 0 1 1 6 0a3 3 0 1 1-6 0M3 17h9m6 0h3m-9 0a3 3 0 1 1 6 0a3 3 0 1 1-6 0",
+        "clock" => "M3 12a9 9 0 1 1 18 0a9 9 0 1 1-18 0M12 7v5l3 2",
+        "history" => "M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l3 2",
+        "download" => "M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4",
+        "play" => "M6 4Q6 2 8 3L21 11Q22 12 21 13L8 21Q6 22 6 20z",
+        "stop" => "M5 5h14v14H5z",
+        _ => ""
+    };
+}

@@ -1,0 +1,232 @@
+@implements IDisposable
+@inject HttpClient Http
+
+<header>
+  <div class="wrap top">
+    <img src="vela-logo.svg" width="117" height="36" alt="Vela" />
+    <div class="device"><Icon Name="chip" />Pi Zero 2 W</div>
+    <span role="status" class="link @(online ? "good" : "")">
+      <i></i>@(online ? "Connecté" : status is null && !failed ? "Connexion…" : "Hors ligne")
+    </span>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="title">
+    <h1>Acquisition 3D</h1>
+    @if (status?.Simulation == true)
+    {
+      <div class="mode"><span>Simulation accélérée</span><small>Moteurs et caméra désactivés</small></div>
+    }
+  </div>
+
+  @if (failed)
+  {
+    <p role="alert">Pi inaccessible. Un scan déjà lancé peut continuer. Reconnexion en cours…</p>
+  }
+  @if (error != "")
+  {
+    <p role="alert">@error</p>
+  }
+
+  <div class="panel">
+    <section class="display">
+      <div class="preview">
+        <div class="row heading">
+          <h2><Icon Name="cube" />Scène 3D</h2>
+          @if (HasPhoto)
+          {
+            <a class="last-photo" href="@status!.Photo" target="_blank" rel="noopener" title="Ouvrir la dernière photo"><Icon Name="camera" />Dernière photo</a>
+          }
+          <span class="state @status?.State">@(online ? Label(status!.State) : "—")</span>
+        </div>
+        <Stage Current="@(Tracking ? status : null)" Views="profile.Views" First="profile.Elevations[0]" />
+      </div>
+      @if (Tracking)
+      {
+        <div class="progress">
+          <div class="row">
+            <strong>@Phase</strong>
+            <b>@status!.Taken / @status.Total photos</b>
+          </div>
+          <div class="track" role="progressbar" aria-label="Photos prises" aria-valuenow="@Percent">
+            <div style="width:@Percent%"></div>
+          </div>
+          <div class="row sub">
+            <span>Série @status.Ring / @status.Rings · Vue @status.View / @status.Views</span>
+            <span>@Percent %</span>
+          </div>
+          @if (!Busy || online)
+          {
+            <div class="row timers">
+              <span>Temps écoulé <b>@Duration(status.ElapsedMs)</b></span>
+              @if (status.State == "running")
+              {
+                <span>Temps restant <b>≈ @Duration(status.RemainingMs)</b></span>
+              }
+            </div>
+          }
+          @if (status.State == "error")
+          {
+            <p role="alert">@status.Message</p>
+          }
+        </div>
+      }
+      <div class="readouts">
+        <div><Icon Name="rotate" /><span>@(Tracking ? "Plateau" : "Pas du plateau")</span>
+          <b>@Degrees(Tracking ? status!.Angle : 360d / profile.Views)</b></div>
+        <div><Icon Name="arm" /><span>@(Tracking ? "Bras" : "Angle maximal")</span>
+          <b>@Degrees(Tracking ? status!.Elevation : profile.Elevations[^1])</b></div>
+        <div><Icon Name="camera" /><span>Photos prévues</span><b>@profile.Count</b></div>
+      </div>
+    </section>
+
+    <section class="controls">
+      <h2><Icon Name="sliders" />Profil de scan</h2>
+      <fieldset disabled="@(Busy || sending)">
+        <div class="profiles" role="group" aria-label="Profil de scan">
+          @foreach (var p in Profile.All)
+          {
+            <button class="profile" aria-pressed="@Pressed(profile == p)" @onclick="() => Change(p, settleMs)">
+              <i></i>
+              <span><b>@p.Name</b><small>@p.Detail</small></span>
+              <span class="count">@p.Count photos</span>
+            </button>
+          }
+        </div>
+        <div class="angles">
+          <span>Angles du bras</span>
+          <b>@(profile.Id == "very-high" ? "5° à 45° par 5°" : string.Join(" · ", profile.Elevations.Select(n => n + "°")))</b>
+        </div>
+        @if (profile.Id is "very-high" or "low")
+        {
+          <small class="note">@(profile.Id == "low" ? "Test rapide du cadrage." : "Scan long. Prévoir de la place pour 648 photos.")</small>
+        }
+        <div class="row">
+          <div class="label">Stabilisation</div>
+          <div class="stepper">
+            <button aria-label="Réduire la pause" disabled="@(settleMs <= 300)" @onclick="() => Change(profile, Math.Max(300, settleMs - 100))">−</button>
+            <output>@((settleMs / 1000d).ToString("0.0").Replace('.', ',')) s</output>
+            <button aria-label="Allonger la pause" disabled="@(settleMs >= 5000)" @onclick="() => Change(profile, Math.Min(5000, settleMs + 100))">+</button>
+          </div>
+        </div>
+      </fieldset>
+      <div class="action">
+        @if (Busy)
+        {
+          <button class="stop" disabled="@(sending || status!.State == "stopping")" @onclick="Stop">
+            <Icon Name="stop" />@(status!.State == "stopping" ? "Arrêt en cours…" : "Arrêter le scan")
+          </button>
+        }
+        else
+        {
+          @if (EstimatedMs is long duration)
+          {
+            <div class="row estimate" aria-live="polite"
+                 title="@(status!.Calibrated ? "Calcul d’après les prises de vue du Pi." : "Calcul avec une durée de prise de vue indicative.")">
+              <span><Icon Name="clock" />@(status.Simulation ? "Durée sur le Pi" : "Durée estimée")</span>
+              <b>≈ @Duration(duration)</b>
+            </div>
+          }
+          @if (status?.Simulation == false)
+          {
+            <label>
+              <input type="checkbox" @bind="confirmed" disabled="@(!online || sending)" />
+              <span>Le bras est retenu mécaniquement et placé à 0° (horizontal). La trajectoire est libre et je surveille le scan. Le moteur peut relâcher le bras à l’arrêt.</span>
+            </label>
+          }
+          <button class="start" disabled="@(!CanStart)" @onclick="Start">
+            <Icon Name="play" />@(sending ? "Démarrage…" : "Lancer le scan")
+          </button>
+        }
+      </div>
+    </section>
+  </div>
+
+  <section class="history">
+    <div class="history-head">
+      <h2><Icon Name="history" />Historique des scans</h2>
+      <span class="node-state @(node?.Online == true && online && !nodeFailed ? "ready" : "")">
+        <Icon Name="chip" /> Reconstruction · @NodeLabel
+      </span>
+    </div>
+    @if (node is { Enabled: true } job && job.State != "idle")
+    {
+      <div class="job">
+        <div class="row">
+          <div class="job-label">
+            <Icon Name="wire" />
+            <strong>@JobName(job)</strong>
+            <small>@JobDate(job.ScanId)</small>
+          </div>
+          @if (Reconstructing)
+          {
+            <button class="job-stop" disabled="@(nodeSending || !online)" @onclick="() => CommandNode(job.ScanId, true)">Annuler</button>
+          }
+          else if (job.State == "completed" && !string.IsNullOrEmpty(job.Download))
+          {
+            <a href="@job.Download" download><Icon Name="download" /> Maillage PLY</a>
+          }
+        </div>
+        @if (Reconstructing)
+        {
+          <progress aria-label="Progression de la reconstruction" max="100" value="@job.Progress"></progress>
+        }
+        @if (!string.IsNullOrWhiteSpace(job.Message))
+        {
+          <small class="job-message">@job.Message</small>
+        }
+      </div>
+    }
+    else if (node?.Enabled == true && !node.Online && online && !nodeFailed)
+    {
+      <p class="node-note">Le prochain scan à reconstruire sera mis en attente jusqu’à la connexion du PC.</p>
+    }
+    @if (nodeError.Length > 0)
+    {
+      <p role="alert">@nodeError</p>
+    }
+    @if (historyFailed)
+    {
+      <small>Historique inaccessible. Nouvelle tentative en cours…</small>
+    }
+    else if (history.Length == 0)
+    {
+      <small>@(online ? "Aucun scan enregistré." : "En attente de connexion…")</small>
+    }
+    else
+    {
+      @foreach (var scan in history.Take(showAll ? history.Length : 4))
+      {
+        bool active = Busy && status!.Id == scan.Id;
+        <div class="entry" @key="scan.Id">
+          <b>@DateTimeOffset.FromUnixTimeSeconds(scan.StartedAt).ToLocalTime().ToString("dd/MM/yyyy · HH:mm")</b>
+          <span>@(scan.Simulation ? "Simulation" : "Scan") · @Profile.Find(scan.Profile).Name · @Label(scan.State)</span>
+          <span>@(active ? status!.Taken : scan.Taken) / @scan.Total photos</span>
+          <div class="entry-actions">
+            @if (scan.Download.Length > 0)
+            {
+              <a href="@scan.Download" download><Icon Name="download" />@(scan.Simulation ? "Données" : "Photos") ZIP</a>
+            }
+            @if (!string.IsNullOrEmpty(scan.Mesh))
+            {
+              <a href="@scan.Mesh" download><Icon Name="wire" />Maillage PLY</a>
+            }
+            else if (!scan.Simulation && scan.State == "completed" && node?.Enabled == true
+                     && !(node.ScanId == scan.Id && node.State == "completed"))
+            {
+              <button class="rebuild" disabled="@(!online || nodeSending || Reconstructing || nodeFailed)"
+                      @onclick="() => CommandNode(scan.Id, false)">
+                <Icon Name="wire" />@(Reconstructing && node.ScanId == scan.Id ? "Demandé" : "Reconstruire")
+              </button>
+            }
+          </div>
+        </div>
+      }
+      @if (history.Length > 4)
+      {
+        <button class="more" @onclick="() => showAll = !showAll">@(showAll ? "Réduire" : "Voir tous les scans")</button>
+      }
+    }
+  </section>
+</main>

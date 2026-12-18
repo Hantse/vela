@@ -1,0 +1,97 @@
+@using Microsoft.JSInterop
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+<div class="stage-wrap" @ref="host" data-mesh="cylinder">
+    <div class="space">
+        <canvas tabindex="0" class="viewport" aria-label="Scanner 3D. Glisser pour tourner, molette pour zoomer, clic droit pour déplacer. Touche F pour cadrer l’objet et Début pour réinitialiser."></canvas>
+        <div class="camera-settings">
+            <select aria-label="Point de vue" title="Point de vue">
+                <option value="orbit">Perspective</option>
+                <option value="top">Dessus</option>
+                <option value="front">Face</option>
+                <option value="side">Côté</option>
+                <option value="lens">Caméra du bras</option>
+            </select>
+            <button type="button" class="home-view" title="Recentrer la scène (Début)" aria-label="Recentrer la scène"><Icon Name="focus" /></button>
+            <button type="button" class="wire" title="Afficher les arêtes du maillage" aria-label="Afficher les arêtes du maillage" aria-pressed="true"><Icon Name="wire" /></button>
+        </div>
+        <div class="gizmo" aria-label="Axes du repère">
+            <svg viewBox="0 0 90 90" aria-hidden="true">
+                <line x1="45" y1="45" class="x"/><line x1="45" y1="45" class="y"/><line x1="45" y1="45" class="z"/>
+            </svg>
+            <button type="button" class="x" aria-label="Voir depuis X">X</button>
+            <button type="button" class="y" aria-label="Voir depuis Y">Y</button>
+            <button type="button" class="z" aria-label="Voir depuis Z">Z</button>
+        </div>
+        <div class="viewport-info">
+            <span class="mesh-label">Cylindre</span>
+            <span class="grid-label">Grille 25 mm</span>
+        </div>
+        <div class="view-actions">
+            <button type="button" class="help-view" title="Commandes de la vue" aria-label="Commandes de la vue" aria-expanded="false">?</button>
+            <button type="button" class="expand-view" title="Agrandir ou réduire la vue" aria-label="Agrandir ou réduire la vue" aria-pressed="false"><Icon Name="expand" /></button>
+        </div>
+        <div class="view-help" hidden>
+            <b>Navigation 3D</b>
+            <span>Glisser pour tourner. Molette ou pincement pour zoomer.</span>
+            <span>Clic droit ou deux doigts pour déplacer. Double-clic pour cadrer l’objet.</span>
+            <span>X, Y et Z pour les vues orthogonales. Échap pour revenir.</span>
+            <span>Les angles suivent les consignes du Pi. La caméra du bras donne une vue virtuelle.</span>
+        </div>
+        <span class="scene-loading" role="status">@(unavailable ? "Vue 3D indisponible. Recharge la page." : "Chargement de la scène…")</span>
+    </div>
+    <div class="mesh-settings">
+        <label title="Calculer un maillage approximatif à partir des silhouettes du premier tour">
+            <input type="checkbox" class="preview-toggle" />Preview
+        </label>
+        <span class="mesh-status" role="status">Maillage après le premier tour</span>
+    </div>
+</div>
+
+@code {
+    [Parameter] public Status? Current { get; set; }
+    [Parameter] public int Views { get; set; }
+    [Parameter] public int First { get; set; }
+
+    ElementReference host;
+    IJSObjectReference? module, scene;
+    bool disposed, unavailable;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (disposed || unavailable) return;
+        try
+        {
+            if (firstRender)
+            {
+                module = await JS.InvokeAsync<IJSObjectReference>("import", "./scene.js");
+                if (disposed) { await module.DisposeAsync(); return; }
+                scene = await module.InvokeAsync<IJSObjectReference>("create", host);
+                if (disposed) { await scene.InvokeVoidAsync("dispose"); await scene.DisposeAsync(); return; }
+            }
+            if (scene is null) return;
+            var s = Current;
+            await scene.InvokeVoidAsync("sync", s?.Id ?? "", s?.Simulation ?? true,
+                s?.Views ?? Views, First, s?.Ring ?? 0, s?.Taken ?? 0, s?.State ?? "idle",
+                s?.Angle ?? 0, s?.Elevation ?? 0);
+        }
+        catch (JSException e)
+        {
+            unavailable = true;
+            Console.Error.WriteLine(e.Message);
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        disposed = true;
+        if (scene is not null)
+        {
+            await scene.InvokeVoidAsync("dispose");
+            await scene.DisposeAsync();
+        }
+        if (module is not null) await module.DisposeAsync();
+    }
+}

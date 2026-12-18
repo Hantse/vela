@@ -1,0 +1,207 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only
+Géométrie Vela : CERN-OHL-S-2.0
+Three.js, OrbitControls
+@@LICENSE@@
+-->
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vela · Visite 3D</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#273238;background:#e8e9e6;font:15px/1.5 "Segoe UI",sans-serif}
+button,input{font:inherit;cursor:pointer;accent-color:#e47b45}button{border:0;border-radius:0;color:inherit;background:transparent}
+button:focus-visible,input:focus-visible{outline:3px solid #e47b45;outline-offset:-3px}
+header,nav,footer,.row{display:flex;align-items:center}header{background:#273238;color:white;padding:0 28px;gap:14px;min-height:74px}
+header b{font-size:21px;letter-spacing:-.7px}
+nav{margin-left:auto;align-self:stretch}nav button{padding:0 21px;height:100%;font-size:14px;color:#cad2d4}
+nav button b{font:12px monospace;color:#e9996e;margin-right:10px}
+nav button[aria-pressed=true]{background:#36434a;color:white;box-shadow:inset 0 -3px #e47b45}
+nav button:hover{background:#415057}
+main{display:grid;grid-template-columns:1fr 315px;height:calc(100dvh - 74px);min-height:550px}
+#stage{position:relative;min-width:0;background:radial-gradient(ellipse at 50% 44%,#fbfcfa,#e2e5e3);overflow:hidden}
+canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
+aside{display:flex;flex-direction:column;background:#fff;border-left:1px solid #ccd1d0;overflow:auto}
+section{padding:26px 26px 22px;border-top:1px solid #e0e4e3}section:first-child{border-top:0}
+small{font:600 11px/1.4 "Consolas",monospace;text-transform:uppercase;letter-spacing:1.55px;color:#637177}
+h1{font-size:28px;line-height:1.12;letter-spacing:-1px;margin:12px 0}
+p{color:#56646b;font-size:14px;margin:8px 0 0}
+.row{justify-content:space-between;font-size:14px;font-weight:600;margin-top:22px}
+output{font:600 16px monospace}input{width:100%;margin:12px 0 0}
+.scale{display:flex;justify-content:space-between;font:11px monospace;color:#647178}
+.foot{margin-top:auto;background:#f4f6f5}#part{margin:8px 0 0;font-size:17px;font-weight:600;line-height:1.4}
+#reset{position:absolute;top:20px;right:20px;padding:8px 13px;background:#fff;border:1px solid #cdd3d2;font-size:13px;font-weight:600}
+#reset:hover{background:#273238;color:white}
+#badge{position:absolute;top:24px;left:25px;padding:4px 8px;border-left:3px solid #e47b45;background:#ffffffa8}
+footer{position:absolute;bottom:15px;left:25px;right:25px;gap:20px;pointer-events:none;color:#53636a;font-size:12px}
+footer span{padding:3px 6px;background:#f5f6f4cc}
+#loading{position:absolute;top:50%;width:100%;text-align:center;pointer-events:none}
+@media(max-width:820px){
+header{flex-wrap:wrap;padding:10px 0 0;gap:9px;min-height:0}header svg{margin-left:15px;width:94px;height:29px}header b{font-size:18px}
+nav{width:100%;height:44px}nav button{flex:1;padding:0 5px;font-size:13px}nav button b{display:none}
+main{display:block;height:auto}#stage{height:51dvh;min-height:310px}#badge{top:12px;left:10px}#reset{top:10px;right:10px}
+aside{display:grid;grid-template-columns:1fr 1fr;border:0}section{padding:17px}section:last-child{grid-column:span 2}
+h1{font-size:21px}.row{margin-top:11px;font-size:13px}footer{left:10px;bottom:6px;gap:5px;font-size:11px}footer span:nth-child(2){display:none}
+}
+@media(max-width:540px){aside{display:flex}aside section:nth-child(2){order:-1;padding:12px 20px 16px}aside section:nth-child(2)>small{display:none}.sliders{display:flex;gap:20px}.sliders>div{flex:1}.row{margin:0}section:first-child{border-top:1px solid #e0e4e3}input{margin-top:8px}#badge{font-size:10px}#reset{padding:6px 9px}}
+</style>
+<header>
+@@LOGO@@
+<nav aria-label="Vue mécanique">
+<button aria-pressed="true"><b>01</b>Assemblage</button>
+<button aria-pressed="false"><b>02</b>Engrenages</button>
+<button aria-pressed="false"><b>03</b>Sous le plateau</button>
+</nav></header>
+<main>
+<div id="stage">
+<canvas aria-label="Maquette 3D interactive du scanner"></canvas>
+<small id="badge">Vue 3D · mm</small>
+<button id="reset">↺ &nbsp;Recentrer</button>
+<div id="loading">Chargement de la maquette…</div>
+<footer><span>Glisser pour tourner</span><span>Molette pour zoomer</span><span>Cliquer pour identifier</span></footer>
+</div>
+<aside>
+<section><small id="subtitle"></small><h1></h1><p id="description"></p></section>
+<section><small>Mouvements</small>
+<div class="sliders">
+<div><label class="row" for="arm">Bras <output id="armVal"></output></label>
+<input type="range" min="0" max="45" value="20" id="arm"><div class="scale"><span>0°</span><span>45°</span></div></div>
+<div><label class="row" for="disc">Plateau <output id="discVal"></output></label>
+<input type="range" min="0" max="360" value="0" id="disc"><div class="scale"><span>0°</span><span>360°</span></div></div>
+</div></section>
+<section class="foot"><small>Pièce sélectionnée</small><div id="part"></div><p id="detail"></p></section>
+</aside>
+</main>
+<script type="importmap">@@MODULES@@</script>
+<script type="module">
+import * as T from 'three';
+import {OrbitControls} from 'orbit';
+const $=q=>document.querySelector(q), canvas=$('canvas'), stage=$('#stage');
+const [pivot,middle,low,motor]=@@AXES@@;
+const views=[
+  ['Scanner complet','Vue assemblée','Fais pivoter le scanner pour suivre le trajet du bras. La caméra reste orientée vers le centre, 40 mm au-dessus du plateau.',[-1.34,.73,1.08]],
+  ['Transmission · 18:1','Les engrenages','Le pignon du bras entraîne une roue double, puis le secteur denté. Le plateau est retiré pour dégager son pignon de réduction 6:1.',[-1.6,.48,.65]],
+  ['Implantation','Sous le plateau','Les deux moteurs encadrent la pile électronique. Le HAT Waveshare se place au-dessus du Pi Zero 2 W. Les volumes des composants sont indicatifs.',[-.33,-.74,2]]
+];
+let view=0, selected=null;
+function setup(){
+const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1,2));
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
+const scene=new T.Scene(), camera=new T.OrthographicCamera(-1,1,1,-1,.1,3500);
+camera.up.set(0,0,1);camera.position.set(-600,-420,500);
+const orbit=new OrbitControls(camera,canvas);
+orbit.minZoom=.42;orbit.maxZoom=12;orbit.screenSpacePanning=true;
+scene.add(new T.HemisphereLight(0xfffcf6,0xc0cbd9,2.1));
+const key=new T.DirectionalLight(0xfff7ea,1.8);
+key.position.set(-280,-340,540);key.castShadow=true;
+key.shadow.mapSize.set(2048,2048);
+Object.assign(key.shadow.camera,{left:-340,right:340,top:340,bottom:-340,near:1,far:1300});
+key.shadow.normalBias=.25;key.shadow.bias=-.0002;scene.add(key);
+const fill=new T.DirectionalLight(0xe4f0ff,1.5);fill.position.set(-100,380,270);scene.add(fill);
+const objects=[], V=T.Vector3;
+const bytes=s=>Uint8Array.from(atob(s),x=>x.charCodeAt(0)).buffer;
+for(const {name,color,xyz,indices} of @@SHAPES@@){
+  const id=name.split('_')[0], g=new T.BufferGeometry();
+  g.setAttribute('position',new T.BufferAttribute(new Float32Array(bytes(xyz)),3));
+  g.setIndex(new T.BufferAttribute(new Uint32Array(bytes(indices)),1));
+  g.computeVertexNormals();
+  const mat=new T.MeshStandardMaterial({color:color==='#ed9045'?0xe47b45:color,roughness:.65,metalness:.09});
+  if(id==='RS04')Object.assign(mat,{transparent:true,opacity:.38,depthWrite:false});
+  const m=new T.Mesh(g,mat);m.name=name;m.userData.id=id;
+  m.castShadow=id!=='RS04';m.receiveShadow=true;
+  let axis='x',mult=0;
+  if(['B01','B02','RB01','E04'].includes(id)){m.position.z=pivot;mult=-1;}
+  if(id==='E03'){m.position.z=middle;mult=6;}
+  if(id==='E02'){m.position.z=low;mult=-18;}
+  if(['P01','P05','R04','R05','P04'].includes(id)){axis='z';mult=1;}
+  if(id==='P02'){axis='z';m.position.x=motor;mult=-6;}
+  g.translate(...m.position.clone().negate().toArray());
+  m.userData.axis=axis;m.userData.mult=mult;
+  scene.add(m);objects.push(m);
+}
+const floor=new T.Mesh(new T.PlaneGeometry(2000,2000),new T.ShadowMaterial({opacity:.16}));
+floor.position.z=Math.min(...objects.map(m=>new T.Box3().setFromObject(m).min.z))-.25;
+floor.receiveShadow=true;scene.add(floor);
+const visible=()=>objects.filter(m=>m.visible);
+let frame=0, automatic=true;
+orbit.addEventListener('start',()=>{automatic=false;});
+function draw(){
+  if(!frame)frame=requestAnimationFrame(()=>{frame=0;renderer.render(scene,camera);});
+}
+orbit.addEventListener('change',draw);
+function pose(){
+  const arm=+$('#arm').value, disc=+$('#disc').value;
+  $('#armVal').textContent=arm+'°';$('#discVal').textContent=disc+'°';
+  for(const m of objects){
+    const {axis,mult}=m.userData;
+    m.rotation[axis]=mult*(axis==='z'?disc:arm)*Math.PI/180;
+  }
+  draw();
+}
+function fit(){
+  const w=stage.clientWidth,h=stage.clientHeight;
+  if(!w||!h)return;
+  renderer.setSize(w,h,false);
+  const box=new T.Box3(),direction=new V(...views[view][3]).normalize();
+  const right=direction.clone().cross(camera.up).normalize(),up=right.clone().cross(direction);
+  const point=new V();
+  for(const m of visible()){
+    m.updateMatrixWorld(true);
+    const positions=m.geometry.attributes.position;
+    for(let i=0;i<positions.count;i++){
+      point.fromBufferAttribute(positions,i).applyMatrix4(m.matrixWorld);
+      box.expandByPoint(point.set(point.dot(right),point.dot(up),point.dot(direction)));
+    }
+  }
+  const c=box.getCenter(new V()),s=box.getSize(new V());
+  orbit.target.copy(right.multiplyScalar(c.x)).addScaledVector(up,c.y).addScaledVector(direction,c.z);
+  camera.position.copy(orbit.target).addScaledVector(direction,860);
+  const r=Math.max(s.y,s.x*h/w)*.63;
+  Object.assign(camera,{left:-r*w/h,right:r*w/h,top:r,bottom:-r,zoom:1});
+  camera.updateProjectionMatrix();orbit.update();draw();
+}
+function select(m){
+  if(selected)selected.material.emissive.set(0);
+  selected=m;
+  if(m)m.material.emissive.set(0x7d3511);
+  $('#part').textContent=m?m.name.replaceAll('_',' ').replace('camera','caméra'):'Explorer les pièces';
+  $('#detail').textContent=m?(m.userData.id.startsWith('R')?'Volume de référence du matériel.':'Pièce imprimée · Repère de la nomenclature.'):'Clique sur un élément de la maquette pour afficher son repère.';
+  draw();
+}
+const tabs=[...document.querySelectorAll('nav button')];
+function mode(index){
+  view=index;automatic=true;select(null);
+  tabs.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===index)));
+  for(const m of objects){
+    const k=m.userData.id;
+    m.visible=index===0 || (index===1?!['P01','P05','E05','E06','E07'].includes(k)
+      :k.startsWith('RS')||['S01','R01','E01','RE01'].includes(k));
+  }
+  const [badge,title,description]=views[index];
+  $('#subtitle').textContent=badge;$('h1').textContent=title;$('#description').textContent=description;
+  $('#badge').textContent=visible().length+' éléments · 3D';
+  $('.sliders').parentElement.hidden=index===2;
+  fit();
+}
+tabs.forEach((b,i)=>b.onclick=()=>mode(i));
+$('#reset').onclick=()=>{automatic=true;select(null);fit();};
+for(const slider of document.querySelectorAll('input')){
+  slider.oninput=()=>{pose();if(automatic&&slider.id==='arm')fit();};
+}
+let start;
+canvas.addEventListener('pointerdown',e=>start=[e.clientX,e.clientY]);
+canvas.addEventListener('click',e=>{
+  if(!start||Math.hypot(start[0]-e.clientX,start[1]-e.clientY)>5)return;
+  const rect=canvas.getBoundingClientRect(),ray=new T.Raycaster();
+  ray.setFromCamera(new T.Vector2(2*(e.clientX-rect.x)/rect.width-1,1-2*(e.clientY-rect.y)/rect.height),camera);
+  select(ray.intersectObjects(visible(),false)[0]?.object);
+});
+pose();mode(0);
+new ResizeObserver(fit).observe(stage);
+$('#loading').hidden=true;
+document.body.dataset.ready='true';
+}
+try{setup();}catch(e){$('#loading').textContent='Affichage indisponible. Vérifie que WebGL 2 est actif.';throw e;}
+</script>
+</html>

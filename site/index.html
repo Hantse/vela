@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f5ef">
+  <title>Vela — Scanner 3D open source à fabriquer</title>
+  <meta name="description" content="Un scanner de photogrammétrie à imprimer et à assembler. Explore le modèle 3D, télécharge les pièces et suis le guide de montage de Vela.">
+  <link rel="icon" href="assets/vela-icon.svg">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="assets/data.js"></script>
+  <script defer src="site.js"></script>
+</head>
+<body>
+<svg class="icons" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="out" viewBox="0 0 24 24"><path d="M5 19 19 5M5 5h14v14"/></symbol>
+  <symbol id="down" viewBox="0 0 24 24"><path d="M12 3v17M5 13l7 7 7-7"/></symbol>
+  <symbol id="dl" viewBox="0 0 24 24"><path d="M12 2v13M6 9l6 6 6-6M3 15v6h18v-6"/></symbol>
+  <symbol id="turn" viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="10" ry="5"/><path d="M8 3Q13 1 16 6M16 2v4h-4M16 21Q11 23 8 18M8 22v-4h4"/></symbol>
+  <symbol id="fit" viewBox="0 0 24 24"><path d="M3 9V3h6M15 3h6v6M3 15v6h6M21 15v6h-6"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="back" viewBox="0 0 24 24"><path d="M21 12H3M11 4l-8 8 8 8"/></symbol>
+  <symbol id="next" viewBox="0 0 24 24"><path d="M3 12h18M13 4l8 8-8 8"/></symbol>
+</svg>
+<a class="skip" href="#projet">Aller au contenu</a>
+<header class="wrap">
+  <a class="word" href="#projet"><img src="assets/vela.svg" alt="Vela" width="120" height="37"></a>
+  <nav id="nav" aria-label="Sommaire">
+    <a href="#projet">Le scanner</a>
+    <a href="#montage">Montage</a>
+    <a href="#pieces">Pièces</a>
+    <a href="#logiciel">Logiciel</a>
+  </nav>
+  <a class="repo" href="https://github.com/Hantse/vela">GitHub <svg><use href="#out"/></svg></a>
+  <button class="menu" aria-label="Menu" aria-controls="nav" aria-expanded="false"><i></i><i></i></button>
+</header>
+<main id="projet">
+  <div class="wrap hero">
+    <section class="intro">
+      <div class="eyebrow"><em></em>Photogrammétrie</div>
+      <h1>Scanner 3D<br>open source<span>.</span></h1>
+      <p>Fabrique ton scanner avec une imprimante 3D et un Raspberry Pi. Vela photographie ton objet sous plusieurs angles pour en reconstruire le relief sur ton PC.</p>
+      <div class="actions">
+        <a class="btn" href="#montage">Guide de montage <svg><use href="#down"/></svg></a>
+        <a class="inline" href="#pieces">Voir les pièces <svg><use href="#next"/></svg></a>
+      </div>
+    </section>
+    <div class="viewer">
+      <div id="viewport">
+        <img id="fallback" src="assets/cover.webp" alt="Vela, son plateau ivoire et sa caméra montée sur un bras coudé">
+        <canvas id="model" hidden aria-label="Modèle 3D de Vela. Glisser pour tourner."></canvas>
+        <div class="hint"><svg><use href="#turn"/></svg><span>Vue 3D</span></div>
+        <button id="reset" title="Recentrer la vue" aria-label="Recentrer la vue"><svg><use href="#fit"/></svg></button>
+      </div>
+      <div class="modes">
+        <div class="switch" aria-label="Vues du modèle" role="group">
+          <button aria-pressed="true">Ensemble</button>
+          <button aria-pressed="false">Engrenages</button>
+          <button aria-pressed="false">Électronique</button>
+        </div>
+        <a class="expand" href="Visite.html" target="_blank" rel="noopener" title="Ouvrir la visite 3D complète" aria-label="Ouvrir la visite 3D complète dans un autre onglet"><svg><use href="#out"/></svg></a>
+      </div>
+    </div>
+  </div>
+  <dl class="wrap specs">
+    <div><dt>Diamètre du plateau</dt><dd>210 <span>mm</span></dd></div>
+    <div><dt>Inclinaison du bras</dt><dd>0 – 45<span>°</span></dd></div>
+    <div><dt>Caméra autofocus</dt><dd>16 <span>Mpx</span></dd></div>
+    <div><dt>Pièces à imprimer</dt><dd>13</dd></div>
+  </dl>
+  <section id="montage" class="wrap chapter">
+    <div class="eyebrow"><em></em>01 &nbsp; / &nbsp; Fabrication</div>
+    <div class="spread">
+      <h2>Monter Vela<span>.</span></h2>
+      <a class="inline" href="https://github.com/Hantse/vela/blob/master/docs/Montage.md">Guide détaillé <svg><use href="#out"/></svg></a>
+    </div>
+    <p class="notice"><strong>Prototype numérique.</strong> Le montage physique reste à valider. Vérifie les cotes sur tes composants avant d’imprimer les grandes pièces.</p>
+    <div class="build">
+      <div class="diagram">
+        <span class="code" id="stepCode"></span>
+        <img id="stepFallback" src="assets/demontage.png" alt="Éclaté du scanner">
+        <canvas id="stepModel" hidden></canvas>
+        <div class="controls">
+          <button id="prev" aria-label="Étape précédente"><svg><use href="#back"/></svg></button>
+          <output id="count"></output>
+          <button id="nextStep" aria-label="Étape suivante"><svg><use href="#next"/></svg></button>
+        </div>
+      </div>
+      <div id="steps"></div>
+    </div>
+  </section>
+  <section id="pieces" class="chapter">
+    <div class="wrap">
+      <div class="eyebrow"><em></em>02 &nbsp; / &nbsp; Fichiers</div>
+      <div class="spread">
+        <h2>Les pièces<span>.</span></h2>
+        <a class="btn" download href="Vela.zip">Kit d’impression <small>ZIP</small> <svg><use href="#dl"/></svg></a>
+      </div>
+      <p class="notice">Les 13 pièces tiennent chacune sur un lit de 256 × 256 mm. Imprime les STL à l’échelle 100 % et vérifie les supports dans ton trancheur.</p>
+      <div class="catalog">
+        <div class="filters" role="group" aria-label="Filtrer les pièces par ensemble"></div>
+        <output id="amount"></output>
+      </div>
+      <div id="parts"></div>
+      <div class="resources">
+        <a download href="Scanner.step">Modèle complet <small>STEP</small><svg><use href="#dl"/></svg></a>
+        <a download href="Nomenclature.csv">Liste d’achats <small>CSV</small><svg><use href="#dl"/></svg></a>
+        <a download href="Visite.html">Visite hors ligne <small>HTML</small><svg><use href="#dl"/></svg></a>
+      </div>
+      <div class="marks">
+        <span>Fichiers de gravure</span>
+        <a download href="assets/vela-gravure.svg">Logo complet <small>SVG</small><svg><use href="#dl"/></svg></a>
+        <a download href="assets/vela-symbole.svg">Symbole <small>SVG</small><svg><use href="#dl"/></svg></a>
+      </div>
+    </div>
+  </section>
+  <section id="logiciel" class="wrap chapter">
+    <div class="eyebrow"><em></em>03 &nbsp; / &nbsp; Logiciel</div>
+    <h2>Des photos au maillage<span>.</span></h2>
+    <div class="flow">
+      <article><h3>Capturer sur le Pi</h3>
+        <p>Le Pi Zero 2 W commande les deux moteurs avec une carte Waveshare à deux pilotes. L’interface Blazor appelle l’API Rust depuis ton navigateur. Commence en simulation, puis règle le bras à l’horizontale avant chaque scan.</p>
+        <a class="inline" href="https://github.com/Hantse/vela/blob/master/docs/Raspberry-Pi.md">Installer le logiciel <svg><use href="#out"/></svg></a>
+      </article>
+      <article><h3>Reconstruire sur le PC</h3>
+        <p>Lance le nœud Rust sur ton PC, puis choisis « Reconstruire » dans l’historique du Pi. Le PC récupère les photos via Tailscale, lance COLMAP avec CUDA et renvoie le maillage PLY au Pi.</p>
+        <a class="inline" href="https://github.com/Hantse/vela/blob/master/docs/Noeud.md">Préparer la reconstruction <svg><use href="#out"/></svg></a>
+      </article>
+    </div>
+    <a class="kits" href="https://github.com/Hantse/vela/actions/workflows/pi-image.yml">Image Raspberry Pi OS pour Zero 2 W sur GitHub Actions <svg><use href="#out"/></svg></a>
+    <a class="kits" href="https://github.com/Hantse/vela/actions/workflows/build.yml">Kits Raspberry Pi et outils de reconstruction sur GitHub Actions <svg><use href="#out"/></svg></a>
+  </section>
+</main>
+<footer><div class="wrap">
+  <a class="word" href="#projet"><img src="assets/vela-light.svg" alt="Vela" width="120" height="37"></a>
+  <span>Matériel CERN-OHL-S-2.0 &nbsp; / &nbsp; Logiciel GPL-3.0</span>
+  <a href="https://github.com/Hantse/vela/blob/master/LICENSE.md">Licences <svg><use href="#out"/></svg></a>
+  <a href="https://github.com/Hantse/vela">GitHub <svg><use href="#out"/></svg></a>
+</div></footer>
+</body>
+</html>

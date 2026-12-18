@@ -1,0 +1,19 @@
+[package]
+name = "vela-reconstruction"
+version = "1.0.0"
+license = "GPL-3.0-only"
+edition = "2021"
+rust-version = "1.86"
+publish = false
+
+[[bin]]
+name = "vela-reconstruct"
+path = "main.rs"
+
+[[bin]]
+name = "vela-node"
+path = "node.rs"
+
+[dependencies]
+ureq = { version = "2.12", default-features = false, features = ["tls", "json"] }
+serde_json = "1"

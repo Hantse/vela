@@ -1,0 +1,8 @@
+* text=auto
+*.sh text eol=lf
+*.bin binary
+*.stl binary
+*.png binary
+*.step text eol=lf -diff linguist-generated=true
+Visite.html linguist-generated=true
+logiciel/ui/wwwroot/vendor/* linguist-vendored=true -whitespace

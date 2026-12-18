@@ -1,0 +1,7 @@
+/target/
+/publication/
+/scans/
+/ui/obj/
+/ui/bin/
+/scanner-pi-*.tar.gz
+__pycache__/
