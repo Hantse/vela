@@ -35,7 +35,8 @@ public partial class App
     void SetJob(Reconstruction? next)
     {
         if (next is null) throw new InvalidDataException();
-        if (next.State != node?.State && next.State == "completed") lastHistory = DateTime.MinValue;
+        if ((next.State != node?.State || next.ScanId != node?.ScanId) &&
+            next.State is "completed" or "error" or "cancelled") lastHistory = DateTime.MinValue;
         node = next;
         nodeFailed = false;
     }

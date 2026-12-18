@@ -78,6 +78,10 @@ Omit `--reference-mm 140` to use fixed intrinsics without assigning a physical s
 
 For scale recovery Vela exports the selected camera poses and triangulates printed markers from the original photos. If validation fails, the process exits with an error. Any `mesh.ply` left on disk is still in arbitrary units.
 
+### Automatic cube measurement
+
+For a [50 mm cube check](../docs/Calibration.md#5-run-an-automatic-cube-check), the node automatically requests measurements. To test a saved photo set locally, add `--check-cube` to the reconstruction command with both `--calibration` and `--reference-mm`. The worker writes `discFrame` and `cubeMeasuredMm` in X, Y, Z order to `mesh-mm.json`. The PLY keeps its original coordinate frame. If only the cube fit fails, the metric mesh remains available and the report includes `cubeError` and `cubeReason`. The Pi compares successful dimensions against the caliper readings saved with the scan.
+
 ## Docker and NVIDIA
 
 The [Dockerfile](Dockerfile) targets Linux amd64 and pins the [COLMAP image](https://hub.docker.com/r/colmap/colmap/tags) by digest. On Windows, use [Docker Desktop with WSL 2 GPU support](https://docs.docker.com/desktop/features/gpu/). Allow several GB for the image and additional workspace for intermediate results. Moving scan output to another drive does not move Docker's own storage.

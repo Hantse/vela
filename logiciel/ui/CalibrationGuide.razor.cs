@@ -15,6 +15,8 @@ public partial class CalibrationGuide : IDisposable
     [Parameter] public bool NodeBusy { get; set; }
     [Parameter] public string NodeLabel { get; set; } = "";
     [Parameter] public EventCallback<ScanOptions> Changed { get; set; }
+    [Parameter] public bool CanPrepareCube { get; set; }
+    [Parameter] public EventCallback PrepareCube { get; set; }
 
     public readonly record struct ScanOptions(bool CameraBusy, bool NodeBusy, bool Metric, double? ReferenceMm);
     readonly CancellationTokenSource lifetime = new();

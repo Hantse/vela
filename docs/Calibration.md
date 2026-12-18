@@ -74,19 +74,31 @@ The worker detects [ArUco](https://docs.opencv.org/4.x/d5/dae/tutorial_aruco_det
 
 The worker checks chord ratios and marker sizes before scaling vertex coordinates. A failed scale check prevents metric upload. Inspect the PC log, improve coverage or repeat the scan. The PC retains the original unscaled mesh. The scaled PLY and adjacent JSON report record the conversion and the markers used. This step sets the scale and leaves the original coordinate axes and origin intact.
 
-## 5. Check the dimensions with a printed cube (optional)
+## 5. Run an automatic cube check
 
 Download the [50 mm test cube](vela-check-cube-50mm.stl) here or from **Calibration** on the Pi. The app includes the STL and the PDF for offline use. The cube is separate from the 13 scanner parts.
 
-1. Print one cube at 100% in matte filament. Add an irregular pattern of small contrasting dots to each face so the software can match features across photos.
-2. Measure the actual width, depth and height with calipers, away from the first layer. Record all three values. Printing can change each dimension by a different amount.
-3. Scan the cube on the reference disc. Check the distances between opposite faces on the metric mesh against your measurements. For height, use the turntable plane if it is visible. Vela does not capture the underside.
+1. Install matching Pi and PC releases with cube support. Set up the metric worker, complete the camera calibration and enable the measured reference disc. The check requires a real camera and a configured node.
+2. Print the cube at 100% in matte filament. Add a different pattern of small contrasting dots to each face. Avoid a glossy or featureless finish.
+3. Center the cube on the disc, with its bottom flat against the paper. Keep the markers visible. Align its edges with the two lines below. Mark X and Y on the cube so you can keep track of the axes. A quarter turn swaps the two readings.
 
-Use the cube as an independent check. Keep the measured disc spacing as the scale reference.
+| Axis | Caliper measurement |
+|---|---|
+| X | Between opposite sides along the line from 09 to 03 |
+| Y | Between opposite sides along the line from 06 to 00 |
+| Z | Height from the bottom to the top |
+
+4. Choose **Préparer le contrôle du cube** in **Calibration**, or select **Vérifier un cube de 50 mm** in **Acquisition**. Enter the three actual measurements in millimetres. Each field accepts 40–60 mm. Use the disc axes above even if you rotate the 3D preview.
+5. Try **High** first. Confirm the scanner is ready and choose **Lancer le contrôle du cube**. The Pi reserves the node and queues reconstruction after the last photo. You can close the browser. If the node is offline, the Pi waits for it to reconnect. After a service restart, choose **Relancer le calcul** for a completed capture that has no mesh.
+6. In **Historique des scans**, read each signed difference in millimetres. The app subtracts the caliper value from the scanned value. For example, 50.15 mm scanned and 49.95 mm measured gives **+0.20 mm**. A negative value means the scan is smaller. Each check applies to one scan.
+
+The PC uses the printed disc to set the scale and establish the measurement frame. It needs at least four well-distributed markers for this check. It fits the central areas of the four side faces and the top, compensates for small in-plane rotations and uses the paper plane as the bottom. A gap under the cube adds to the reported height. The Pi keeps the caliper values separate and computes the differences only after the PC returns the measurements.
+
+If the cube is too far off center, badly aligned or lacks enough flat surface data, Vela can retain the metric mesh and show **Mesure non fiable**. Dashes mean no measurement. Check the placement, lighting and surface texture before scanning again. If disc scaling itself fails, the Pi receives no metric mesh. The check does not change the calibration. Displayed decimal places describe the calculation only. Check repeatability with several scans.
 
 ## Reproduce the checks
 
-From the repository root in an isolated Python environment, run the following commands. The test projects both PDF pages through synthetic cameras, checks the recovered scale and exercises ASCII and binary PLY files, including invalid marker sets.
+From the repository root in an isolated Python environment, run the following commands. The test projects both PDF pages through synthetic cameras, checks the recovered scale and exercises ASCII and binary PLY files. It also checks noisy cube meshes, missing faces, poor alignment and limited marker coverage.
 
 ```sh
 python -m pip install -r reconstruction/requirements-metric.txt reportlab pymupdf

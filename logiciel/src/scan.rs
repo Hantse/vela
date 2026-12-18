@@ -1,8 +1,10 @@
 use crate::{
     calibration::{LensProfile, Store},
     camera::{self, check, wait},
+    cube::{self, Dimensions},
     motion::{Axis, Motors, PAR_DEGRE_BRAS},
     profile::Profile,
+    reconstruction::Queue,
     timing::{Calibration, Timer},
 };
 use serde::{Deserialize, Serialize};
@@ -33,6 +35,7 @@ pub struct Settings {
     pub simulation: bool,
     pub confirmed: bool,
     pub reference_mm: Option<f64>,
+    pub cube_mm: Option<Dimensions>,
 }
 
 #[derive(Clone, Serialize)]
@@ -64,6 +67,7 @@ pub struct Status {
     #[serde(rename = "cameraCalibrated")]
     pub calibrated: bool,
     pub reference_mm: Option<f64>,
+    pub cube_mm: Option<Dimensions>,
     #[serde(skip)]
     pub lens_profile: Option<LensProfile>,
 }
@@ -95,6 +99,7 @@ impl Status {
             focus: None,
             calibrated: false,
             reference_mm: None,
+            cube_mm: None,
             lens_profile: None,
         }
     }
@@ -117,6 +122,7 @@ pub struct Scanner {
     status: Mutex<Status>,
     pub stop: Arc<AtomicBool>,
     pub calibration: Mutex<Store>,
+    queue: Queue,
 }
 
 pub fn filename(n: u32) -> String {
@@ -128,6 +134,7 @@ impl Scanner {
         config: Config,
         shutdown: Arc<AtomicBool>,
         stop: Arc<AtomicBool>,
+        queue: Queue,
     ) -> Result<Self, String> {
         let mut idle = Status::idle(!config.real);
         idle.timer = Timer::idle(Calibration::load(&config.data, config.full_res));
@@ -141,6 +148,7 @@ impl Scanner {
             status,
             stop,
             calibration,
+            queue,
         })
     }
 
@@ -194,6 +202,16 @@ impl Scanner {
                 );
             }
         }
+        if let Some(values) = settings.cube_mm {
+            if !cube::valid_calipers(values) {
+                return Err("Indique les trois mesures du cube entre 40 et 60 mm.");
+            }
+            if settings.simulation || settings.reference_mm.is_none() || lens_profile.is_none() {
+                return Err(
+                    "Le contrôle du cube exige un scan réel avec calibration et disque de référence.",
+                );
+            }
+        }
         self.stop.store(false, Ordering::Release);
         if self.shutdown.load(Ordering::Acquire) {
             return Err("Arrêt du service en cours.");
@@ -202,7 +220,7 @@ impl Scanner {
             .duration_since(UNIX_EPOCH)
             .map_err(|_| "Horloge du Pi invalide.")?;
         let p = settings.profile;
-        *s = Status {
+        let next = Status {
             id: format!("scan-{}", time.as_nanos()),
             started_at: time.as_secs(),
             state: "running",
@@ -218,10 +236,17 @@ impl Scanner {
             full_res: self.config.full_res,
             focus: self.config.focus,
             reference_mm: settings.reference_mm,
+            cube_mm: settings.cube_mm,
             calibrated: lens_profile.is_some(),
             lens_profile,
             ..Status::idle(settings.simulation)
         };
+        // Réserver avant de publier le scan, sans garder le verrou du nœud
+        // pendant la capture. Une requête refusée ne démarre aucun mouvement.
+        if next.cube_mm.is_some() {
+            self.queue.reserve_cube(&next)?;
+        }
+        *s = next;
         Ok(s.clone())
     }
 
@@ -273,6 +298,9 @@ impl Scanner {
                 status.state = "error";
                 status.phase = "error";
             }
+        }
+        if status.cube_mm.is_some() {
+            self.queue.capture_finished(&status);
         }
     }
 
@@ -398,6 +426,7 @@ mod tests {
             },
             Arc::default(),
             Arc::default(),
+            Arc::default(),
         )
         .unwrap()
     }
@@ -408,6 +437,7 @@ mod tests {
             confirmed: true,
             simulation: true,
             reference_mm: None,
+            cube_mm: None,
         }
     }
     #[test]

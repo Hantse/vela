@@ -97,6 +97,81 @@ const filters = Object.entries(groups).map(([key,title]) => {
 });
 filters[0].click();
 
+// Keep the names, units and notes from Nomenclature.csv intact in the table.
+function showComponents(rows) {
+  const search = $('#component-search');
+  const toggle = $('#component-toggle');
+  const groups = new Map();
+  const normalise = text => text.toLowerCase().replaceAll('×','x').replaceAll('ω','ohm').replace(/\s+/g,'');
+  const count = n => n + (n === 1 ? ' item' : ' items');
+
+  function updateToggle() {
+    const expanded = [...groups.values()].every(g => g.details.hidden || g.details.open);
+    toggle.textContent = expanded ? 'Collapse all' : 'Expand all';
+  }
+
+  for (const [name, qty, part, reference, notes] of rows) {
+    if (!groups.has(name)) {
+      const details = document.createElement('details');
+      details.open = groups.size === 0;
+      details.innerHTML = `<summary><span></span><small></small></summary>
+        <table>
+          <thead><tr><th scope="col">Qty</th><th scope="col">Component</th>
+            <th scope="col">Dimensions or reference</th><th scope="col">Notes</th></tr></thead>
+          <tbody></tbody>
+        </table>`;
+      details.querySelector('summary span').textContent = name;
+      details.querySelector('table').setAttribute('aria-label', name + ' components');
+      details.addEventListener('toggle', updateToggle);
+      $('#component-list').append(details);
+      groups.set(name, {details, body:details.querySelector('tbody'), items:[]});
+    }
+    const group = groups.get(name);
+    const row = group.body.insertRow();
+    for (const value of [qty, part, reference, notes]) row.insertCell().textContent = value;
+    group.items.push({row, text:normalise([name,part,reference,notes].join('|'))});
+  }
+
+  let filtering = false;
+  function filter() {
+    const terms = search.value.trim().split(/\s+/).filter(Boolean).map(normalise);
+    let total = 0;
+    for (const group of groups.values()) {
+      const {details,items} = group;
+      let shown = 0;
+      for (const {row,text} of items) {
+        row.hidden = !terms.every(term => text.includes(term));
+        if (!row.hidden) shown++;
+      }
+      if (terms.length && !filtering) group.wasOpen = details.open;
+      if (terms.length) details.open = shown > 0;
+      else if (filtering) details.open = group.wasOpen;
+      details.hidden = !shown;
+      details.querySelector('small').textContent = count(shown);
+      total += shown;
+    }
+    filtering = terms.length > 0;
+    $('#component-count').textContent = filtering ? `${total} of ${count(rows.length)}` : count(total);
+    toggle.hidden = !total;
+    $('#component-empty').hidden = total > 0;
+    updateToggle();
+  }
+  search.addEventListener('input', filter);
+  toggle.onclick = () => {
+    const visible = [...groups.values()].filter(g => !g.details.hidden);
+    const open = visible.some(g => !g.details.open);
+    for (const {details} of visible) details.open = open;
+    updateToggle();
+  };
+  $('#component-empty button').onclick = () => {
+    search.value = '';
+    filter();
+    search.focus();
+  };
+  filter();
+}
+showComponents(VELA.hardware);
+
 import('./scene.js').then(async ({load}) => {
   viewer = await load($('#model'), $('#stepModel'), document.querySelectorAll('.part canvas'));
   $('#fallback').hidden = $('#stepFallback').hidden = true;

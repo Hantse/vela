@@ -1,10 +1,12 @@
 """Project the actual two-page vector PDF through known cameras and recover scale."""
 # SPDX-License-Identifier: GPL-3.0-only
 from pathlib import Path
+import json
 import math
 import tempfile
 import numpy as np
 import pymupdf
+from plyfile import PlyElement
 import metric as m
 from metric import cv
 
@@ -54,6 +56,71 @@ def ring(folder):
             stream.write(f"{i+1} " + " ".join(map(str, q)) + f" 0 0 31 1 {name}\n\n")
 
 
+def cube_mesh(path, *, yaw=7, missing=None, offset=(2., -3.), sparse=False):
+    """Five noisy faces, uneven sampling, a large table and isolated outliers."""
+    rng = np.random.default_rng(42)
+    size = np.array([50.45, 49.75, 50.12])
+    rot = cv.Rodrigues(np.array([0., 0., math.radians(yaw)]))[0]
+    clouds, triangles = [], []
+    for axis, sign in ((0, -1), (0, 1), (1, -1), (1, 1), (2, 1), (2, -1)):
+        if missing == (axis, sign):
+            continue
+        n = 41 if axis != 1 else 29
+        uv = np.linspace(-.5, .5, n)
+        grid = np.column_stack([v.ravel() for v in np.meshgrid(uv, uv)])
+        if sparse and axis == 0:
+            grid[:, 0] *= .12
+        if axis == 2 and sign == -1:
+            cloud = np.column_stack((grid * 195, np.zeros(len(grid))))
+        else:
+            cloud = np.insert(grid, axis, sign / 2, axis=1) * size
+            cloud = cloud @ rot.T + [*offset, size[2] / 2]
+        cloud += rng.normal(0, .11, cloud.shape)
+        ids = np.arange(n*n).reshape(n, n)[:-1, :-1].ravel() + sum(map(len, clouds))
+        triangles.extend([np.column_stack((ids, ids+1, ids+n)),
+                          np.column_stack((ids+1, ids+n+1, ids+n))])
+        clouds.append(cloud)
+    clouds.append(rng.uniform([-42, -42, 3], [42, 42, 75], (450, 3)))
+    # ring() projects PDF coordinates (+Y down, +Z away from camera).
+    xyz = np.vstack(clouds) * [.1, -.1, -.1]
+    vertices = np.empty(len(xyz), dtype=[(k, "f4") for k in "xyz"])
+    for i, key in enumerate("xyz"):
+        vertices[key] = xyz[:, i]
+    faces = np.empty(sum(map(len, triangles)), dtype=[("vertex_indices", "i4", (3,))])
+    faces["vertex_indices"] = np.vstack(triangles)
+    m.PlyData([PlyElement.describe(vertices, "vertex"), PlyElement.describe(faces, "face")]).write(str(path))
+    return size
+
+
+def check_cube(root, groups, focal):
+    for name, params in [("cube", {}), ("turned", dict(yaw=-9)), ("missing", dict(missing=(0, 1))),
+                         ("no-top", dict(missing=(2, 1))), ("misaligned", dict(yaw=35)),
+                         ("strip", dict(sparse=True)), ("off-center", dict(offset=(12, 0)))]:
+        src, dst = root / "cube-src.ply", root / (name + "-mm.ply")
+        actual = cube_mesh(src, **params)
+        report = m.factor_mm(groups, focal, 140, check_cube=True)
+        m.write_mesh(src, dst, report)
+        assert dst.exists()
+        stored = json.loads(dst.with_suffix(".json").read_text())
+        if name in ("cube", "turned"):
+            print(name, stored.get("cubeMeasuredMm", stored.get("cubeReason")))
+            np.testing.assert_allclose(stored["cubeMeasuredMm"], actual, atol=.06)
+            assert "cubeError" not in stored
+        else:
+            assert stored.get("cubeError") and "cubeMeasuredMm" not in stored, (name, stored)
+
+    # Arbitrary COLMAP pose, with only a subset of visible reference IDs.
+    r = cv.Rodrigues(np.array([1.2, -.8, .75]))[0]
+    ids = [0, 1, 4, 6, 9]
+    a = np.array(ids) * (math.pi / 6)
+    centers = np.column_stack((70*np.sin(a), 70*np.cos(a), np.zeros_like(a))) @ r + [75, -129, 10]
+    frame = m.disc_frame(ids, centers, 140)
+    np.testing.assert_allclose(frame["axes"], r, atol=1e-8)
+    np.testing.assert_allclose(frame["originMm"], [75, -129, 10], atol=1e-8)
+    weak = m.factor_mm({i: groups[i] for i in [0, 4, 8]}, focal, 140, check_cube=True)
+    assert weak["cubeError"] and "discFrame" not in weak
+
+
 def check(root):
     cal, scan = root / "cal", root / "scan"
     cal.mkdir()
@@ -68,6 +135,8 @@ def check(root):
     report = m.factor_mm(groups, focal, 140)
     print("Scale", report)
     assert abs(report["mmPerUnit"]-10) < .05
+    assert "discFrame" not in report and "cubeMeasuredMm" not in report
+    check_cube(root, groups, focal)
     for bad in [{0: groups[0]}, {i: groups[i] for i in (0,1,2)},
                 {i: groups[(5*i) % 12] for i in range(12)}]:
         try:

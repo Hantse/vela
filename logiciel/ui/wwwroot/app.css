@@ -306,3 +306,37 @@ body:has(.stage-wrap.expanded) .stop { position:fixed; bottom:calc(68px + env(sa
 @media(max-width:360px) {
     .top nav a { font-size:14px; gap:6px }
 }
+
+/* The cube is an optional, single-scan check. Keep its references separate from the scale. */
+#prepare-cube { margin-top:14px; max-width:100% }
+.cube-choice { border-top:1px solid var(--line); padding-top:14px; min-width:0; scroll-margin-top:24px }
+.cube-choice .cal-check { color:var(--light); align-items:center; font-weight:550; margin:0 }
+.cube-choice > small { display:block; margin-top:6px }
+.cube-choice .note { color:var(--amber) }
+.cube-fields { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:9px; margin:12px 0 7px }
+.cube-fields label { display:grid; gap:5px; margin:0; min-width:0; color:var(--mint); font-weight:600 }
+.cube-fields small { color:var(--dim); font-size:12px; font-weight:400; margin-left:3px }
+.cube-fields input { min-width:0; width:100%; height:40px; padding:6px 8px; background:var(--bg);
+    border:1px solid #42546a; color:var(--light); font-size:16px; font-weight:400 }
+.cube-fields input[aria-invalid=true] { border-color:var(--amber) }
+.cube-progress { color:var(--mint); font-size:13px; margin:0 0 12px }
+.cube-result { display:grid; grid-column:1/-1; grid-template-columns:minmax(0,1fr) minmax(340px,1fr);
+    gap:16px 26px; align-items:center; min-width:0; background:#0f151e; padding:14px 18px }
+.cube-summary strong { display:flex; align-items:center; gap:8px; font-weight:600 }
+.cube-summary .icon { width:17px; color:var(--mint) }
+.cube-summary small { display:block; margin-top:6px; max-width:58ch; overflow-wrap:anywhere }
+.cube-summary .cube-error { color:var(--amber) }
+.cube-result table { width:100%; table-layout:fixed; border-collapse:collapse; text-align:right }
+.cube-result th, .cube-result td { padding:5px 0; font-weight:500; overflow-wrap:anywhere }
+.cube-result th:first-child { width:12%; text-align:left }
+.cube-result thead th { color:var(--dim); font-size:13px }
+.cube-result tbody tr { border-top:1px solid var(--line) }
+.cube-delta { color:var(--mint) }
+@media(max-width:820px) {
+    .cube-result { grid-template-columns:minmax(0,1fr); padding:12px }
+    .cube-fields input { height:44px }
+}
+@media(max-width:390px) {
+    .cube-fields { gap:6px }
+    .cube-result thead th { font-size:12px }
+}

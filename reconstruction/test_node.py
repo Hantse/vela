@@ -72,7 +72,13 @@ from pathlib import Path
 import sys
 
 assert "VELA_NODE_TOKEN" not in os.environ
-args = dict(zip(sys.argv[2::2], sys.argv[3::2]))
+flags = sys.argv[2:]
+check_cube = "--check-cube" in flags
+cube_mode = os.getenv("VELA_TEST_CUBE", "")
+assert check_cube == bool(cube_mode)
+if check_cube:
+    flags.remove("--check-cube")
+args = dict(zip(flags[::2], flags[1::2]))
 files = list(Path(args["--images"]).glob("*.jpg"))
 out = Path(args["--output"])
 assert not out.exists()
@@ -84,11 +90,19 @@ if sys.argv[1] == "calibrate":
     out.write_text(os.environ["VELA_EXPECT_PROFILE"], encoding="utf-8")
 else:
     assert sys.argv[1] == "scale" and float(args["--reference-mm"]) == 140
+    assert set(args) == {"--images", "--model", "--reference-mm", "--mesh", "--output"}
     assert len(files) == 16 and (Path(args["--model"]) / "cameras.txt").is_file()
     mesh = Path(args["--mesh"])
     assert mesh.name == "mesh.ply" and out.name == "mesh-mm.ply"
     data = mesh.read_bytes()
     out.write_bytes(data.replace(b"0 1 0\n", b"0 140 0\n"))
+    if cube_mode and cube_mode != "missing":
+        reports = {
+            "measured": {"cubeMeasuredMm": [49.94, 50.02, 50.12]},
+            "unreliable": {"cubeError": True},
+            "malformed": {"cubeMeasuredMm": [50, 50, 100]},
+        }
+        out.with_suffix(".json").write_text(json.dumps(reports[cube_mode]), encoding="utf-8")
 '''
 
 
@@ -120,6 +134,7 @@ def metrics(base, node, env):
             body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
             if self.path == "/api/node/claim":
                 assert self.headers["X-Vela-Protocol"] == "2"
+                assert self.headers["X-Vela-Cube"] == "1"
                 self.reply(json.dumps(state["job"]).encode())
                 return
             assert self.headers["X-Vela-Job"] == state["job"]["job"]
@@ -129,6 +144,7 @@ def metrics(base, node, env):
                 state["stages"].append(json.loads(body)["stage"])
             elif self.path == "/api/node/mesh":
                 state["units"] = self.headers.get("X-Vela-Units")
+                state["cube"] = self.headers.get("X-Vela-Cube-Mm")
                 state["received"] = body
             else:
                 raise AssertionError(self.path)
@@ -141,10 +157,11 @@ def metrics(base, node, env):
                       VELA_METRIC_SCRIPT=str(base / "metric.py"), VELA_PYTHON=sys.executable,
                       VELA_EXPECT_PROFILE=json.dumps(PROFILE))
 
-        def run(job, failure=None, script_exit=0):
+        def run(job, failure=None, script_exit=0, cube=""):
             state.clear()
             state.update(job=dict(job, job=secrets.token_hex(16)), stages=[])
-            runenv = dict(config, VELA_TEST_FAIL=str(script_exit) if script_exit else "")
+            runenv = dict(config, VELA_TEST_FAIL=str(script_exit) if script_exit else "",
+                          VELA_TEST_CUBE=cube)
             proc = subprocess.run([str(node), "--once"], env=runenv, timeout=60, capture_output=True)
             assert (proc.returncode == 0) == (failure is None), proc.stderr
             if failure:
@@ -171,6 +188,13 @@ def metrics(base, node, env):
                                          str(profile), "--reference-mm", "140", "--dry-run"],
                                         env=config, timeout=15, check=True, capture_output=True)
                 assert not result.exists() and b"mesh-mm.ply" in report.stdout
+                assert b"--check-cube" not in report.stdout
+                command = [str(cli), str(images), str(result), "--calibration",
+                           str(profile), "--check-cube", "--dry-run"]
+                assert subprocess.run(command, env=config, timeout=15).returncode != 0
+                report = subprocess.run(command + ["--reference-mm", "140"], env=config,
+                                        timeout=15, check=True, capture_output=True)
+                assert not result.exists() and report.stdout.count(b"--check-cube") == 1
             run(calibration)
             assert state["received"] == PROFILE and "calibration" in state["stages"]
             run(calibration, "dependency_error", 3)
@@ -181,10 +205,23 @@ def metrics(base, node, env):
             run(metric, "scale_error", 1)
             run(metric)
             assert state["units"] == "mm" and b"0 140 0\n" in state["received"]
+            assert state["cube"] is None
             assert "scale" in state["stages"]
             run(dict(metric, referenceMm=None))
             assert state["units"] is None and b"0 140 0\n" not in state["received"]
+            assert state["cube"] is None
             assert "scale" not in state["stages"]
+            cube_job = dict(metric, checkCube=True)
+            run(dict(cube_job, calibration=None), "calibration_error")
+            run(dict(cube_job, referenceMm=None), "scale_error")
+            run(cube_job, "scale_error", cube="missing")
+            run(cube_job, "scale_error", cube="malformed")
+            run(cube_job, cube="measured")
+            assert state["units"] == "mm" and b"0 140 0\n" in state["received"]
+            assert json.loads(state["cube"]) == [49.94, 50.02, 50.12]
+            run(cube_job, cube="unreliable")
+            assert state["units"] == "mm" and b"0 140 0\n" in state["received"]
+            assert state["cube"] == "invalid"
             print("OK : calibration, OPENCV fixe, échelle mm et erreurs sans publication.")
         finally:
             broker.shutdown()

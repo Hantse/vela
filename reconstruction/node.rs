@@ -150,7 +150,20 @@ impl Client {
             ),
         };
         let profile = &data["calibration"];
-        let metric = pipeline::Metric::new((!profile.is_null()).then_some(profile), reference)?;
+        let check_cube = match data.get("checkCube") {
+            None | Some(Value::Bool(false)) => false,
+            Some(Value::Bool(true)) if !solving => true,
+            _ => {
+                return Err(io::Error::other(
+                    "Demande de vérification du cube invalide.",
+                ))
+            }
+        };
+        let metric = pipeline::Metric::new(
+            (!profile.is_null()).then_some(profile),
+            reference,
+            check_cube,
+        )?;
         let dir = self.work.join(format!("{id}-{job}"));
         fs::create_dir(&dir)?;
         let input = dir.join("photos");
@@ -194,7 +207,7 @@ impl Client {
             return Ok(());
         }
         let masks = self.work.join("masques").join(id);
-        let path = pipeline::reconstruct(
+        let (path, cube) = pipeline::reconstruct(
             &input,
             &output,
             masks.is_dir().then_some(masks),
@@ -214,6 +227,9 @@ impl Client {
         if reference.is_some() {
             upload = upload.set("X-Vela-Units", "mm");
         }
+        if let Some(result) = cube {
+            upload = upload.set("X-Vela-Cube-Mm", &result.header());
+        }
         http(
             upload
                 .set("X-Vela-Job", job)
@@ -226,7 +242,12 @@ impl Client {
         Ok(())
     }
     fn poll(&self) -> io::Result<()> {
-        let response = http(self.post("claim").set("X-Vela-Protocol", "2").call())?;
+        let response = http(
+            self.post("claim")
+                .set("X-Vela-Protocol", "2")
+                .set("X-Vela-Cube", "1")
+                .call(),
+        )?;
         let data: Value = serde_json::from_reader(response.into_reader().take(4096))?;
         if data.is_null() {
             return Ok(());

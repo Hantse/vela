@@ -28,6 +28,7 @@
     <a href="#projet">Scanner</a>
     <a href="#montage">Assembly</a>
     <a href="#pieces">Parts</a>
+    <a href="#components">Components</a>
     <a href="#logiciel">Software</a>
     <a href="#telechargements">Downloads <svg><use href="#dl"/></svg></a>
   </nav>
@@ -114,8 +115,27 @@
       </div>
     </div>
   </section>
+  <section id="components" class="wrap chapter" aria-labelledby="components-title">
+    <div class="eyebrow"><em></em>03 &nbsp; / &nbsp; Hardware</div>
+    <div class="spread">
+      <h2 id="components-title">Components<span>.</span></h2>
+      <a class="btn" href="Nomenclature.csv" download>Bill of materials <small>CSV</small> <svg><use href="#dl"/></svg></a>
+    </div>
+    <p class="notice">Gather the electronics, motors, fasteners and supplies for one scanner. Check dimensions and board revisions before ordering.</p>
+    <div class="bom-tools">
+      <label class="bom-search">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        <input id="component-search" type="search" aria-label="Search components, references and notes" aria-controls="component-list" placeholder="Search components, references or notes">
+      </label>
+      <output for="component-search" id="component-count" class="code" aria-live="polite"></output>
+      <button id="component-toggle" type="button" aria-controls="component-list">Expand all</button>
+    </div>
+    <div id="component-list"></div>
+    <p id="component-empty" hidden>No matching components. <button type="button">Clear search</button></p>
+    <noscript>Download the CSV above to view quantities, dimensions and assembly notes.</noscript>
+  </section>
   <section id="logiciel" class="wrap chapter">
-    <div class="eyebrow"><em></em>03 &nbsp; / &nbsp; Software</div>
+    <div class="eyebrow"><em></em>04 &nbsp; / &nbsp; Software</div>
     <h2>From photos to mesh<span>.</span></h2>
     <div class="flow">
       <article><h3>Capture on the Pi</h3>
@@ -130,7 +150,7 @@
     <div class="targets" id="calibration">
       <div>
         <h3>Calibrate the camera</h3>
-        <p>Print both pages at 100%. Use the chessboard to estimate lens distortion. Stick the marker disc to the turntable for scans in millimetres.</p>
+        <p>Print both pages at 100%. Use the chessboard to estimate lens distortion and the marker disc to set the scale. Check the dimensions with the <a href="https://github.com/Hantse/vela/blob/master/docs/Calibration.md#5-run-an-automatic-cube-check">50 mm test cube</a>.</p>
         <a class="inline" href="https://github.com/Hantse/vela/blob/master/docs/Calibration.md">Calibration guide <svg><use href="#out"/></svg></a>
       </div>
       <img src="assets/targets.svg" width="270" height="154" alt="The removable marker disc beside the calibration chessboard">
@@ -139,7 +159,7 @@
   </section>
   <section id="telechargements" class="chapter" aria-labelledby="titre-telechargements">
     <div class="wrap" id="downloads">
-      <div class="eyebrow"><em></em>04 &nbsp; / &nbsp; Latest release</div>
+      <div class="eyebrow"><em></em>05 &nbsp; / &nbsp; Latest release</div>
       <div class="spread">
         <h2 id="titre-telechargements">Downloads<span>.</span></h2>
         <a class="inline" href="https://github.com/Hantse/vela/releases/latest">Release notes on GitHub <svg><use href="#out"/></svg></a>

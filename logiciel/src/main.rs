@@ -2,6 +2,7 @@ mod archive;
 mod bench;
 mod calibration;
 mod camera;
+mod cube;
 mod motion;
 mod profile;
 mod reconstruction;
@@ -203,9 +204,15 @@ async fn serve(stop: Arc<AtomicBool>, shutdown: Arc<AtomicBool>) -> Result<(), S
         reverse_arm: flag("SCANNER_REVERSE_BRAS")?,
         reverse_table: flag("SCANNER_REVERSE_PLATEAU")?,
     };
-    let scanner = Arc::new(Scanner::new(config, shutdown.clone(), stop)?);
+    let broker = reconstruction::broker()?;
+    let scanner = Arc::new(Scanner::new(
+        config,
+        shutdown.clone(),
+        stop,
+        broker.clone(),
+    )?);
     let api = Router::new()
-        .merge(reconstruction::routes()?)
+        .merge(reconstruction::routes(broker))
         .route("/status", get(status))
         .route("/scans", get(history).post(start))
         .route("/stop", post(cancel))

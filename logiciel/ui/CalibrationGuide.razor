@@ -142,7 +142,10 @@
       <h2><Icon Name="rotate" />Échelle du maillage <small>Facultatif</small></h2>
       <p>Pour les scans en millimètres, retire le damier et fixe le disque de la page 1 au plateau. Laisse les repères visibles autour de l’objet et mesure la distance entre les centres des repères 00 et 06.</p>
       <a class="cal-cube" href="vela-check-cube-50mm.stl" download><Icon Name="download" />Cube de contrôle de 50 mm · STL</a>
-      <small>Pour vérifier l’échelle, ajoute des taches irrégulières sur les faces mates. Compare le maillage aux dimensions de la pièce mesurées au pied à coulisse.</small>
+      <small>Le contrôle compare les trois dimensions du cube mesurées au pied à coulisse avec celles du scan. Active le disque de référence et configure le nœud de calcul avant de passer à l’acquisition.</small>
+      <button id="prepare-cube" class="cal-action" disabled="@(!CanPrepareCube)" @onclick="PrepareCube">
+        <Icon Name="cube" />Préparer le contrôle du cube
+      </button>
     </div>
     <div>
         <label class="cal-check">

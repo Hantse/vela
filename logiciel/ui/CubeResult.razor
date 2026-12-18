@@ -1,0 +1,65 @@
+@using System.Globalization
+
+<div class="cube-result">
+  <div class="cube-summary">
+    <strong><Icon Name="cube" />Contrôle du cube · mm</strong>
+    @if (Scan.CubeError)
+    {
+      <small role="status" class="cube-error">Mesure non fiable. Vérifie l’orientation du cube, la texture des faces et la visibilité des repères avant un nouvel essai.</small>
+    }
+    else if (HasResult)
+    {
+      <small>Écart = scan − pied à coulisse. Un écart positif indique un scan plus grand.</small>
+    }
+    else
+    {
+      <small role="status" class="@(Unsuccessful ? "cube-error" : "")">@Message</small>
+    }
+  </div>
+  <table aria-label="Dimensions du cube en millimètres">
+    <thead>
+      <tr><th scope="col">Axe</th><th scope="col">Pied à coulisse</th><th scope="col">Scan</th><th scope="col">Écart</th></tr>
+    </thead>
+    <tbody>
+      @for (int i = 0; i < 3; i++)
+      {
+        <tr>
+          <th scope="row">@("XYZ"[i])</th>
+          <td>@Format(Scan.CubeMm![i])</td>
+          <td>@(HasResult ? Format(Scan.CubeMeasuredMm![i]) : "—")</td>
+          <td class="cube-delta">@(HasResult ? Format(Scan.CubeDeltaMm![i], true) : "—")</td>
+        </tr>
+      }
+    </tbody>
+  </table>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Scan Scan { get; set; } = null!;
+    [Parameter] public Reconstruction? Job { get; set; }
+    [Parameter] public bool Capturing { get; set; }
+    [Parameter] public bool CanRetry { get; set; }
+
+    bool HasResult => !Scan.CubeError && Scan.State == "completed" &&
+        Scan.CubeMeasuredMm is { Length: 3 } && Scan.CubeDeltaMm is { Length: 3 };
+    bool Unsuccessful => Scan.State is "cancelled" or "error" || Job?.State is "error" or "cancelled"
+        || Job?.State == "completed" || !string.IsNullOrEmpty(Scan.Mesh);
+    string Message => Scan.State switch
+    {
+        "cancelled" or "error" => "Prise de vues interrompue. Aucun écart calculé.",
+        "running" or "stopping" => "Acquisition en cours. Le PC attend les photos.",
+        _ when Capturing => "Acquisition en cours. Le PC attend les photos.",
+        _ => Job?.State switch
+        {
+            "queued" => "Photos prêtes. En attente du nœud de calcul.",
+            "running" => $"Mesure en cours · {Job.Progress} %",
+            "error" => "Échec de la reconstruction. Aucun écart disponible.",
+            "cancelled" => "Reconstruction annulée. Aucun écart disponible.",
+            _ when CanRetry => "Aucun calcul en cours pour ce cube. Tu peux reprendre le calcul à partir des photos.",
+            _ when Unsuccessful => "Mesures du cube indisponibles pour ce maillage.",
+            _ => "En attente des résultats du nœud de calcul."
+        }
+    };
+    static string Format(double value, bool signed = false) =>
+        value.ToString(signed ? "+0.00#;-0.00#;0.00" : "0.00#", CultureInfo.InvariantCulture).Replace('.', ',');
+}

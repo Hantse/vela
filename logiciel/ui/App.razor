@@ -48,6 +48,7 @@
 
   <CalibrationGuide Visible="@CalibrationPage" Online="online" Simulation="@(status?.Simulation == true)"
                     Scanning="@(Busy || sending)" NodeBusy="@((Reconstructing && node?.Kind != "calibration") || nodeSending)"
+                    CanPrepareCube="CubeReady" PrepareCube="PrepareCube"
                     NodeLabel="@NodeLabel" Job="@(nodeFailed ? null : node)" Changed="SetCalibration" />
 
   @if (!CalibrationPage)
@@ -68,6 +69,10 @@
       @if (Tracking)
       {
         <div class="progress">
+          @if (status!.CubeMm is { Length: 3 } && Busy)
+          {
+            <p class="cube-progress">Contrôle du cube · Le calcul démarrera automatiquement après la dernière photo.</p>
+          }
           <div class="row">
             <strong>@Phase</strong>
             <b>@status!.Taken / @status.Total photos</b>
@@ -133,6 +138,55 @@
             <button aria-label="Allonger la pause" disabled="@(settleMs >= 5000)" @onclick="() => Change(profile, Math.Min(5000, settleMs + 100))">+</button>
           </div>
         </div>
+        @if (!Busy)
+        {
+          <div class="cube-choice" id="cube">
+            <label class="cal-check">
+              <input id="check-cube" type="checkbox" @bind="checkCube" @bind:after="ToggleCube"
+                     disabled="@(status?.Simulation != false || !online)" />
+              Vérifier un cube de 50 mm
+            </label>
+            @if (status?.Simulation == true)
+            {
+              <small>Le contrôle nécessite la caméra réelle.</small>
+            }
+            else if (checkCube)
+            {
+              <small>Centre le cube sur le disque, repères visibles. Parsème les faces mates de points irréguliers. Aligne les axes comme indiqué et mesure chaque côté au pied à coulisse.</small>
+              <div class="cube-fields" role="group" aria-label="Mesures au pied à coulisse en millimètres">
+                @for (int i = 0; i < CubeAxes.Length; i++)
+                {
+                  int axis = i;
+                  string field = "cube-" + CubeAxes[axis].ToLowerInvariant();
+                  <label for="@field">
+                    <span>@CubeAxes[axis] <small>@CubeDirections[axis]</small></span>
+                    <input id="@field" type="text" inputmode="decimal" maxlength="10" autocomplete="off" required
+                           aria-label="@($"Axe {CubeAxes[axis]} en mm")" aria-describedby="cube-range"
+                           aria-invalid="@Pressed(caliperReadings[axis].Length > 0 && !CaliperMm(caliperReadings[axis]).HasValue)"
+                           @bind="caliperReadings[axis]" @bind:event="oninput" @bind:after="() => confirmed = false" />
+                  </label>
+                }
+              </div>
+              <small id="cube-range">De 40 à 60 mm par axe. Profil High conseillé.</small>
+              @if (!calibration.Metric || calibration.ReferenceMm is null)
+              {
+                <small class="note">Profil optique actif et disque mesuré requis. <a href="/calibration">Ouvrir Calibration</a></small>
+              }
+              else if (nodeFailed || node?.Enabled != true)
+              {
+                <small class="note">Vérifie la configuration du nœud de calcul sur le Pi.</small>
+              }
+              else if (Reconstructing || calibration.NodeBusy)
+              {
+                <small class="note">Le nœud est occupé. Attends la fin du calcul.</small>
+              }
+              else
+              {
+                <small>Après le scan, le PC mesurera le cube@(node.Online ? "." : " dès sa reconnexion.") Les écarts apparaîtront dans l’historique.</small>
+              }
+            }
+          </div>
+        }
       </fieldset>
       <div class="action">
         @if (Busy)
@@ -165,7 +219,7 @@
             </label>
           }
           <button class="start" disabled="@(!CanStart)" @onclick="Start">
-            <Icon Name="play" />@(sending ? "Démarrage…" : calibration.CameraBusy ? "Caméra occupée" : "Lancer le scan")
+            <Icon Name="play" />@(sending ? "Démarrage…" : calibration.CameraBusy ? "Caméra occupée" : checkCube ? "Lancer le contrôle du cube" : "Lancer le scan")
           </button>
         }
       </div>
@@ -185,10 +239,10 @@
         <div class="row">
           <div class="job-label">
             <Icon Name="wire" />
-            <strong>@JobName(job)</strong>
+            <strong>@(WaitingForCubePhotos ? "Contrôle du cube · En attente des photos" : JobName(job))</strong>
             <small>@JobDate(job.ScanId)</small>
           </div>
-          @if (Reconstructing)
+          @if (Reconstructing && !WaitingForCubePhotos)
           {
             <button class="job-stop" disabled="@(nodeSending || !online)" @onclick="() => CommandNode(job.ScanId, true)">Annuler</button>
           }
@@ -197,11 +251,11 @@
             <a href="@job.Download" download><Icon Name="download" /> @MeshLabel(job.Metric || history.Any(s => s.Id == job.ScanId && s.Metric))</a>
           }
         </div>
-        @if (Reconstructing)
+        @if (Reconstructing && !WaitingForCubePhotos)
         {
           <progress aria-label="Progression de la reconstruction" max="100" value="@job.Progress"></progress>
         }
-        @if (!string.IsNullOrWhiteSpace(job.Message))
+        @if (!WaitingForCubePhotos && !string.IsNullOrWhiteSpace(job.Message))
         {
           <small class="job-message">@job.Message</small>
         }
@@ -232,6 +286,9 @@
       @foreach (var scan in history.Take(showAll ? history.Length : 4))
       {
         bool active = Busy && status!.Id == scan.Id;
+        bool retryCube = !active && !scan.Simulation && scan.CubeMm is { Length: 3 } && scan.State == "completed"
+                         && string.IsNullOrEmpty(scan.Mesh) && !nodeFailed && node?.Enabled == true &&
+                         (node.ScanId != scan.Id || node.State is "cancelled" or "error" or "idle");
         <div class="entry" @key="scan.Id">
           <b>@DateTimeOffset.FromUnixTimeSeconds(scan.StartedAt).ToLocalTime().ToString("dd/MM/yyyy · HH:mm")</b>
           <span>@(scan.Simulation ? "Simulation" : "Scan") · @Profile.Find(scan.Profile).Name · @Label(scan.State)</span>
@@ -245,7 +302,14 @@
             {
               <a href="@scan.Mesh" download><Icon Name="wire" />@MeshLabel(scan.Metric)</a>
             }
-            else if (!scan.Simulation && scan.State == "completed" && node?.Enabled == true
+            else if (retryCube)
+            {
+              <button class="rebuild cube-retry" disabled="@(!online || nodeSending || Reconstructing || calibration.NodeBusy)"
+                      @onclick="() => CommandNode(scan.Id, false)">
+                <Icon Name="wire" />Relancer le calcul
+              </button>
+            }
+            else if (scan.CubeMm is null && !scan.Simulation && scan.State == "completed" && node?.Enabled == true
                      && !(node.ScanId == scan.Id && node.State == "completed"))
             {
               <button class="rebuild" disabled="@(!online || nodeSending || Reconstructing || nodeFailed || calibration.NodeBusy)"
@@ -254,6 +318,10 @@
               </button>
             }
           </div>
+          @if (!scan.Simulation && scan.CubeMm is { Length: 3 })
+          {
+            <CubeResult Scan="scan" Job="@(node?.ScanId == scan.Id && !nodeFailed ? node : null)" Capturing="active" CanRetry="retryCube" />
+          }
         </div>
       }
       @if (history.Length > 4)

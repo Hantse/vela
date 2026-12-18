@@ -1,4 +1,8 @@
-use crate::{profile::Profile, scan::filename};
+use crate::{
+    cube::{self, Dimensions},
+    profile::Profile,
+    scan::filename,
+};
 use serde::{Deserialize, Serialize};
 use std::{
     fs::{self, File},
@@ -26,6 +30,14 @@ pub struct Entry {
     pub calibrated: bool,
     #[serde(default)]
     pub reference_mm: Option<f64>,
+    #[serde(default)]
+    pub cube_mm: Option<Dimensions>,
+    #[serde(skip_deserializing)]
+    pub cube_measured_mm: Option<Dimensions>,
+    #[serde(skip_deserializing)]
+    pub cube_delta_mm: Option<Dimensions>,
+    #[serde(skip_deserializing)]
+    pub cube_error: bool,
     #[serde(default)]
     pub metric: bool,
     #[serde(default, skip_serializing)]
@@ -68,6 +80,15 @@ pub fn read(dir: &Path) -> Option<Entry> {
             (130.0..=150.0).contains(&mm)
                 && fs::read_to_string(dir.join("mesh.mm")).ok() == Some(mm.to_string())
         });
+    if let (true, Some(calipers), Some(reference)) =
+        (entry.metric, entry.cube_mm, entry.reference_mm)
+    {
+        entry.cube_measured_mm = cube::read(dir, &entry.id, reference, calipers);
+        entry.cube_error = entry.cube_measured_mm.is_none();
+        entry.cube_delta_mm = entry
+            .cube_measured_mm
+            .map(|m| std::array::from_fn(|i| m[i] - calipers[i]));
+    }
     Some(entry)
 }
 
@@ -116,6 +137,11 @@ fn pack(dir: &Path, e: &Entry, mut out: impl Write) -> Result<(), Box<dyn std::e
         serde_json::from_slice(&fs::read(dir.join("manifest.json"))?)?;
     meta["state"] = e.state.clone().into();
     meta["metric"] = e.metric.into();
+    if e.cube_mm.is_some() {
+        meta["cubeMeasuredMm"] = serde_json::json!(e.cube_measured_mm);
+        meta["cubeDeltaMm"] = serde_json::json!(e.cube_delta_mm);
+        meta["cubeError"] = e.cube_error.into();
+    }
     serde_json::to_writer_pretty(&mut zip, &meta)?;
     if e.calibrated {
         zip.start_file("calibration.json", options)?;

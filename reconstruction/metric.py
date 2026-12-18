@@ -168,7 +168,7 @@ def triangulate(observations, focal):
     return np.array(result)
 
 
-def factor_mm(groups, focal, reference):
+def factor_mm(groups, focal, reference, *, check_cube=False):
     require(130 <= reference <= 150, "Measure markers 00 to 06 in millimetres")
     markers = {}
     for key, obs in groups.items():
@@ -194,7 +194,110 @@ def factor_mm(groups, focal, reference):
     edges = [np.linalg.norm(c - np.roll(c, 1, axis=0), axis=1) for c in (markers[i] for i in ids)]
     require(np.quantile(np.abs(np.array(edges) * scale / (18 * reference/140) - 1), .8) < .08,
             "Marker sizes disagree with disc diameter")
-    return dict(mmPerUnit=scale, referenceMm=reference, markers=ids, chords=len(good))
+    report = dict(mmPerUnit=scale, referenceMm=reference, markers=ids, chords=len(good))
+    if check_cube:
+        centers = np.array([markers[i].mean(axis=0) for i in ids]) * scale
+        try:
+            report["discFrame"] = disc_frame(ids, centers, reference)
+        except (ValueError, np.linalg.LinAlgError) as exc:
+            report.update(cubeError=True, cubeReason=str(exc))
+    return report
+
+
+def disc_frame(ids, centers, reference):
+    """Rigid fit of the disc in the scaled COLMAP frame. No second scale fit."""
+    angle = np.array(ids) * (math.pi / 6)
+    target = np.column_stack((np.sin(angle), np.cos(angle))) * (reference / 2)
+    # X points from 09 to 03, Y from 06 to 00. X cross Y points above the paper.
+    u, spread, vt = np.linalg.svd((target - target.mean(axis=0)).T @
+                                  (centers - centers.mean(axis=0)), full_matrices=False)
+    require(len(ids) >= 4 and spread[1] > (.3 * reference)**2,
+            "Too few distributed markers for the cube coordinate frame")
+    xy = u @ vt
+    offsets = centers - target @ xy
+    origin = offsets.mean(axis=0)
+    residual = np.linalg.norm(offsets - origin, axis=1)
+    require(np.max(residual) < 1.2 and np.mean(residual**2) < .6**2,
+            "Inconsistent marker positions for the cube coordinate frame")
+    axes = np.vstack((xy, np.cross(xy[0], xy[1])))
+    return dict(originMm=origin.tolist(), axes=axes.tolist())
+
+
+def face_patch(points, axis, sign):
+    """Fit one planar patch away from the rounded edges and the table."""
+    # Top patch: central 30 × 30 mm. Side patches: 6–36 mm above the disc.
+    indices = [i for i in range(3) if i != axis]
+    uv = points[:, indices]
+    if axis != 2:
+        uv[:, 1] -= 21
+    mask = (np.abs(uv) < 15).all(axis=1) & (points[:, axis] * sign > (25 if axis == 2 else 10))
+    patch, uv = points[mask], uv[mask]
+    label = ("+" if sign == 1 else "-") + "XYZ"[axis]
+    require(len(patch) >= 80, f"Insufficient data on {label}")
+
+    # Cap the influence of densely tessellated areas. Reject a narrow strip
+    # even if it contains thousands of perfectly coplanar vertices.
+    _, keep = np.unique(np.floor(uv * 2).astype(int), axis=0, return_index=True)
+    patch, uv = patch[keep], uv[keep]
+    require(len(patch) >= 80, f"Sparse surface on {label}")
+    depth = patch[:, axis]
+    design = np.column_stack((uv, np.ones(len(uv))))
+    # Consensus over random triples, then least squares on the inliers.
+    rng = np.random.default_rng(42)
+    triples = np.column_stack((uv, depth))[rng.integers(len(uv), size=(128, 3))]
+    normal = np.cross(triples[:, 1] - triples[:, 0], triples[:, 2] - triples[:, 0])
+    valid = np.abs(normal[:, 2]) > 1e-6
+    normal = normal[valid]
+    slopes = -normal[:, :2] / normal[:, 2, None]
+    anchor = triples[valid, 0]
+    hypotheses = np.column_stack((slopes, anchor[:, 2] - np.sum(slopes * anchor[:, :2], axis=1)))
+    require(len(hypotheses) > 0, f"Degenerate surface on {label}")
+    votes = np.abs(design @ hypotheses.T - depth[:, None]) < .65
+    inliers = votes[:, votes.sum(axis=0).argmax()]
+    for _ in range(3):
+        require(inliers.mean() >= .65, f"Unreliable plane on {label}")
+        plane = np.linalg.lstsq(design[inliers], depth[inliers], rcond=None)[0]
+        residual = np.abs(design @ plane - depth)
+        inliers = residual < .65
+    require(np.quantile(residual, .7) < .5, f"Rough or curved surface on {label}")
+    cells = np.floor((uv[inliers] + 15) / 6).astype(int)
+    coverage = np.bincount(cells[:, 0] * 5 + cells[:, 1], minlength=25)
+    require(np.count_nonzero(coverage >= 2) >= 17, f"Incomplete coverage of {label}")
+    require(abs(plane[1]) < .05 and abs(plane[0]) < (.05 if axis == 2 else .25),
+            f"Cube tilted or misaligned on {label}")
+    return patch[inliers], plane
+
+
+def measure_cube(vertices, frame):
+    """Measure five visible faces. Caliper dimensions never enter the estimator."""
+    axes, origin = np.array(frame["axes"]), np.array(frame["originMm"])
+    batches = []
+    for start in range(0, vertices.count, 100000):
+        cloud = np.column_stack([vertices[k][start:start+100000] for k in "xyz"])
+        local = (cloud - origin) @ axes.T
+        x, y, z = local.T
+        batches.append(local[(np.abs(x) < 42) & (np.abs(y) < 42) & (z > 3) & (z < 75)])
+    points = np.concatenate(batches)
+    _, top = face_patch(points, 2, 1)
+    sides, yaw = [], []
+    for axis in (0, 1):
+        for sign in (-1, 1):
+            patch, plane = face_patch(points, axis, sign)
+            sides.append(patch)
+            yaw.append(math.atan(plane[0] * (-1 if axis == 0 else 1)))
+    angle = float(np.median(yaw))
+    require(max(abs(a-angle) for a in yaw) < math.radians(2),
+            "Side planes are not mutually square")
+    # Correct small placement errors without sorting or swapping the axes.
+    c, s = math.cos(angle), math.sin(angle)
+    xy = np.array([[c, s], [-s, c]])
+    limits = np.array([np.median(p[:, :2] @ xy[i//2]) for i, p in enumerate(sides)]).reshape(2, 2)
+    center = limits.mean(axis=1) @ xy
+    require(np.max(np.abs(center)) <= 8, "Center the cube on the disc")
+    height = top[2] + center @ top[:2]  # Paper plane is Z = 0. The underside is hidden.
+    sizes = np.r_[limits[:, 1] - limits[:, 0], height]
+    require(np.all((sizes >= 25) & (sizes <= 75)), "Unexpected size for the 50 mm test cube")
+    return sizes.tolist()
 
 
 def write_mesh(src, dst, report):
@@ -205,6 +308,12 @@ def write_mesh(src, dst, report):
         require(field.dtype.kind == "f", "Non-floating point PLY coordinates")
         field *= report["mmPerUnit"]
         require(np.all(np.isfinite(field)), "Non-finite mesh")
+    if "discFrame" in report:
+        try:
+            report["cubeMeasuredMm"] = measure_cube(mesh["vertex"], report["discFrame"])
+        except (ValueError, np.linalg.LinAlgError) as exc:
+            # A valid metric mesh remains useful even with an incomplete cube.
+            report.update(cubeError=True, cubeReason=str(exc))
     mesh.comments = [*mesh.comments, "Vela units mm"]
     with dst.open("xb") as stream:
         mesh.write(stream)
@@ -225,6 +334,7 @@ def main():
     scale.add_argument("--model", type=Path, required=True)
     scale.add_argument("--reference-mm", type=float, required=True)
     scale.add_argument("--mesh", type=Path, required=True)
+    scale.add_argument("--check-cube", action="store_true", help="Measure the centered test cube")
     args = parser.parse_args()
     if args.task == "calibrate":
         result = solve(args.images, args.width, args.height, args.square_mm)
@@ -232,9 +342,9 @@ def main():
             json.dump(result, stream, allow_nan=False)
     else:
         groups, focal = observations(args.images, args.model)
-        report = factor_mm(groups, focal, args.reference_mm)
-        print(json.dumps(report), flush=True)
+        report = factor_mm(groups, focal, args.reference_mm, check_cube=args.check_cube)
         write_mesh(args.mesh, args.output, report)
+        print(json.dumps(report, allow_nan=False), flush=True)
 
 
 if __name__ == "__main__":

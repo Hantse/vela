@@ -85,6 +85,7 @@ def package(artifacts, out, repo, tag, sha):
 - **Raspberry Pi Zero 2 W** · Run `dpkg --print-architecture` on your existing Pi and install the matching arm64 or armhf kit. The first run uses simulation. [Installation]({base}/blob/{tag}/docs/Raspberry-Pi.md)
 - **Reconstruction** · Choose the Windows or Linux x64 package. Install Tailscale and CUDA-enabled COLMAP separately. [Connect the node]({base}/blob/{tag}/docs/Noeud.md)
 - **Calibration** · Print the [two-page A4 target]({base}/raw/{tag}/docs/vela-targets-a4.pdf). The guided workflow uses an optional Python and OpenCV worker on the PC. [Set up metric scans]({base}/blob/{tag}/docs/Calibration.md)
+- **Cube verification** · Enter your caliper readings in the scan app. Vela reconstructs the [50 mm cube]({base}/raw/{tag}/docs/vela-check-cube-50mm.stl) and reports the signed difference on each axis. [Placement and measurements]({base}/blob/{tag}/docs/Calibration.md#5-run-an-automatic-cube-check)
 - **Printing** · `vela-stl.zip` contains {len(pieces)} STLs, the targets, the bill of materials and the mechanical sources. [Assembly guide]({base}/blob/{tag}/docs/Montage.md)
 
 Use `SHA256SUMS.txt` to check your downloads. Physical assembly, full GPU reconstruction and real-world dimensional accuracy still need testing.

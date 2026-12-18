@@ -5,7 +5,7 @@
 
 # Vela · An open-source turntable scanner
 
-[Interactive model](https://hantse.github.io/vela/) · [Assembly guide](docs/Montage.md) · [Documentation](docs/README.md) · [Downloads](https://hantse.github.io/vela/#downloads)
+[Interactive model](https://hantse.github.io/vela/) · [Components](https://hantse.github.io/vela/#components) · [Assembly guide](docs/Montage.md) · [Documentation](docs/README.md) · [Downloads](https://hantse.github.io/vela/#downloads)
 
 Build a photogrammetry scanner with a Raspberry Pi Zero 2 W and a 3D printer. The Pi rotates the object, raises the camera between passes and captures a set of photos. A Windows or Linux PC can turn those photos into a PLY mesh and send it back to the Pi.
 
@@ -20,7 +20,7 @@ Build a photogrammetry scanner with a Raspberry Pi Zero 2 W and a 3D printer. Th
 | Existing Raspberry Pi OS installation | [64-bit arm64](https://github.com/Hantse/vela/releases/latest/download/scanner-pi-arm64.tar.gz) · [32-bit armhf](https://github.com/Hantse/vela/releases/latest/download/scanner-pi-armhf.tar.gz) |
 | PC reconstruction node and CLI | [Windows x64](https://github.com/Hantse/vela/releases/latest/download/vela-node-windows-x64.zip) · [Linux x64](https://github.com/Hantse/vela/releases/latest/download/vela-node-linux-x64.zip) |
 | Fabrication | [13 STL files and mechanical sources](https://github.com/Hantse/vela/releases/latest/download/vela-stl.zip) · [Bill of materials](Nomenclature.csv) · [STEP assembly](Scanner.step) |
-| Calibration | [A4 marker disc and chessboard](https://hantse.github.io/vela/vela-targets-a4.pdf) · [Optional 50 mm check cube](docs/vela-check-cube-50mm.stl) · [Instructions](docs/Calibration.md) |
+| Calibration | [A4 marker disc and chessboard](https://hantse.github.io/vela/vela-targets-a4.pdf) · [50 mm check cube](docs/vela-check-cube-50mm.stl) · [Automatic XYZ check](docs/Calibration.md#5-run-an-automatic-cube-check) |
 
 Use the same [release](https://github.com/Hantse/vela/releases) for the node and Pi. Check the [SHA-256 hashes](https://github.com/Hantse/vela/releases/latest/download/SHA256SUMS.txt) before installation.
 

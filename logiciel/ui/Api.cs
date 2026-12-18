@@ -3,7 +3,8 @@ using System.Text.Json.Serialization;
 namespace Vela;
 
 record Settings(string Profile, int SettleMs, bool Confirmed, bool Simulation,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? ReferenceMm = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? ReferenceMm = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double[]? CubeMm = null);
 record CameraProfile(int Width, int Height, double[] Params, double Rms, int Used);
 record Calibration(bool Simulation, bool Enabled, double? Focus, int Width, int Height, string Id,
     int Count, string LastPhoto, string State, string Message, CameraProfile? Profile);
@@ -11,9 +12,10 @@ record SolveCalibration(double SquareMm);
 public record Status(bool Simulation, string State, string Phase, string Id, int Taken, int Total,
               int Ring, int View, double Angle, double Elevation, int Views, int Rings, string Profile,
               int SettleMs, string Message, string Photo, Dictionary<string, long>? Estimates,
-              int CaptureMs, bool Calibrated, long ElapsedMs, long RemainingMs);
-record Scan(string Id, string Profile, bool Simulation, string State, int Taken, int Total, long StartedAt,
-            string Download, string? Mesh, bool Metric = false);
+              int CaptureMs, bool Calibrated, long ElapsedMs, long RemainingMs, double[]? CubeMm = null);
+public record Scan(string Id, string Profile, bool Simulation, string State, int Taken, int Total, long StartedAt,
+            string Download, string? Mesh, bool Metric = false, double[]? CubeMm = null,
+            double[]? CubeMeasuredMm = null, double[]? CubeDeltaMm = null, bool CubeError = false);
 public record Reconstruction(bool Enabled, bool Online, string ScanId, string State, int Progress,
                       string Message, string Download, string Kind = "scan", bool Metric = false);
 record Failure(string Error);

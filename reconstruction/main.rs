@@ -9,13 +9,14 @@ use std::{
     time::{Duration, Instant},
 };
 
-const HELP: &str = "vela-reconstruct SCAN SORTIE [--masks MASQUES] [--calibration PROFIL.json] [--reference-mm 140] [--dry-run]
+const HELP: &str = "vela-reconstruct SCAN SORTIE [--masks MASQUES] [--calibration PROFIL.json] [--reference-mm 140] [--check-cube] [--dry-run]
 vela-reconstruct calibrate SCAN PROFIL.json --square-mm 16 --width 2328 --height 1748 [--dry-run]
 SCAN       dossier extrait contenant les JPG ou JPEG du Pi
 SORTIE     nouveau dossier à créer dans un répertoire existant, hors du scan
 --masks    dossier de masques PNG nommés image_0001.jpg.png, etc.
 --calibration  profil OPENCV Vela, résolution identique à celle du scan
 --reference-mm  distance mesurée sur la cible (130 à 150 mm), profil obligatoire
+--check-cube  mesurer le cube témoin de 50 mm, nécessite --calibration et --reference-mm
 --dry-run  contrôle les chemins et affiche les étapes sans rien écrire";
 
 // Seul le code d'étape est transmis au Pi en cas d'erreur. Le détail reste local.
@@ -92,10 +93,21 @@ impl Profile {
 pub struct Metric {
     profile: Option<Profile>,
     reference: Option<f64>,
+    check_cube: bool,
 }
 impl Metric {
-    pub fn new(profile: Option<&Value>, reference: Option<f64>) -> io::Result<Self> {
+    pub fn new(
+        profile: Option<&Value>,
+        reference: Option<f64>,
+        check_cube: bool,
+    ) -> io::Result<Self> {
         let profile = profile.map(Profile::parse).transpose()?;
+        if check_cube && reference.is_none() {
+            return Err(failure(
+                "scale_error",
+                "La vérification du cube exige une référence mesurée et un profil.",
+            ));
+        }
         if let Some(mm) = reference {
             if profile.is_none() {
                 return Err(invalid("Profil requis pour le calcul en millimètres."));
@@ -107,7 +119,59 @@ impl Metric {
                 ));
             }
         }
-        Ok(Self { profile, reference })
+        Ok(Self {
+            profile,
+            reference,
+            check_cube,
+        })
+    }
+}
+
+// Le PC transmet seulement les dimensions observées. La comparaison appartient au Pi.
+#[derive(Debug, PartialEq)]
+pub enum CubeCheck {
+    Measured([f64; 3]),
+    Invalid,
+}
+
+impl CubeCheck {
+    fn parse(report: &Value) -> io::Result<Self> {
+        let bad = || failure("scale_error", "Rapport du cube absent ou invalide.");
+        match (report.get("cubeMeasuredMm"), report.get("cubeError")) {
+            (None, Some(Value::Bool(true))) => Ok(Self::Invalid),
+            (Some(values), None) => {
+                let dims: [f64; 3] = serde_json::from_value(values.clone()).map_err(|_| bad())?;
+                if dims
+                    .iter()
+                    .all(|mm| mm.is_finite() && (25.0..=75.0).contains(mm))
+                {
+                    Ok(Self::Measured(dims))
+                } else {
+                    Err(bad())
+                }
+            }
+            _ => Err(bad()),
+        }
+    }
+
+    fn read(path: &Path) -> io::Result<Self> {
+        let bad = || failure("scale_error", "Fichier mesh-mm.json absent ou illisible.");
+        let file = fs::File::open(path).map_err(|_| bad())?;
+        if !file
+            .metadata()
+            .is_ok_and(|m| m.is_file() && m.len() <= 65536)
+        {
+            return Err(bad());
+        }
+        let report = serde_json::from_reader(file).map_err(|_| bad())?;
+        Self::parse(&report)
+    }
+
+    pub fn header(&self) -> String {
+        match self {
+            Self::Invalid => "invalid".into(),
+            Self::Measured(v) => serde_json::json!(v).to_string(),
+        }
     }
 }
 
@@ -365,6 +429,7 @@ fn run() -> io::Result<()> {
     let mut masks = None;
     let mut profile = None;
     let mut reference = None;
+    let mut check_cube = false;
     let (mut width, mut height, mut square) = (None, None, None);
     let mut paths = Vec::new();
     let mut args = env::args().skip(1).peekable();
@@ -376,6 +441,7 @@ fn run() -> io::Result<()> {
                 return Ok(());
             }
             "--dry-run" => dry = true,
+            "--check-cube" if !solve && !check_cube => check_cube = true,
             "--width" if solve && width.is_none() => width = Some(parse(args.next())?),
             "--height" if solve && height.is_none() => height = Some(parse(args.next())?),
             "--square-mm" if solve && square.is_none() => square = Some(parse(args.next())?),
@@ -404,7 +470,7 @@ fn run() -> io::Result<()> {
         };
         calibrate(input, output, square, width, height, dry, |_, _| Ok(()))?;
     } else {
-        let metric = Metric::new(profile.as_ref(), reference)?;
+        let metric = Metric::new(profile.as_ref(), reference, check_cube)?;
         reconstruct(input, output, masks, &metric, dry, |_, _| Ok(()))?;
     }
     Ok(())
@@ -417,7 +483,7 @@ pub fn reconstruct(
     metric: &Metric,
     dry: bool,
     mut report: impl FnMut(&str, u8) -> io::Result<()>,
-) -> io::Result<PathBuf> {
+) -> io::Result<(PathBuf, Option<CubeCheck>)> {
     let mut stage = |dry, cmd: &mut Command| {
         let name = cmd
             .get_args()
@@ -589,6 +655,9 @@ pub fn reconstruct(
             .arg(&mesh)
             .arg("--output")
             .arg(&target);
+        if metric.check_cube {
+            cmd.arg("--check-cube");
+        }
         execute(dry, cmd, "scale", &mut report)?;
         if !dry && !target.metadata().is_ok_and(|f| f.is_file() && f.len() > 0) {
             return Err(failure(
@@ -600,10 +669,22 @@ pub fn reconstruct(
     } else {
         mesh
     };
+    let cube = if metric.check_cube && !dry {
+        let result = CubeCheck::read(&mesh.with_extension("json"))?;
+        match &result {
+            CubeCheck::Measured(_) => println!("Dimensions du cube en mm {}", result.header()),
+            CubeCheck::Invalid => {
+                eprintln!("Mesure du cube non fiable. Le maillage métrique reste disponible.")
+            }
+        }
+        Some(result)
+    } else {
+        None
+    };
     if !dry {
         println!("Maillage généré dans {}", mesh.display());
     }
-    Ok(mesh)
+    Ok((mesh, cube))
 }
 
 fn main() -> ExitCode {
@@ -623,9 +704,12 @@ mod tests {
     #[test]
     fn no_conversion_without_a_valid_camera() {
         let profile = json!({"width":2328,"height":1748,"params":[1400,1401,1164,874,0,0,0,0],"rms":0.8,"used":12});
-        assert!(Metric::new(None, Some(140.0)).is_err());
-        assert!(Metric::new(Some(&profile), Some(140.0)).is_ok());
-        assert!(Metric::new(Some(&profile), Some(f64::NAN)).is_err());
+        assert!(Metric::new(None, Some(140.0), false).is_err());
+        assert!(Metric::new(Some(&profile), Some(140.0), false).is_ok());
+        assert!(Metric::new(Some(&profile), Some(f64::NAN), false).is_err());
+        assert!(Metric::new(None, Some(140.), true).is_err());
+        assert!(Metric::new(Some(&profile), None, true).is_err());
+        assert!(Metric::new(Some(&profile), Some(140.), true).is_ok());
         for (key, value) in [
             ("params", json!([1400, 1400])),
             ("used", json!(6)),
@@ -634,6 +718,41 @@ mod tests {
             let mut bad = profile.clone();
             bad[key] = value;
             assert!(Profile::parse(&bad).is_err());
+        }
+    }
+
+    #[test]
+    fn cube_report_preserves_the_observations() {
+        let measured =
+            CubeCheck::parse(&json!({"cubeMeasuredMm":[49.94,50.02,50.12],"mmPerUnit":1.0}))
+                .unwrap();
+        assert_eq!(measured.header(), "[49.94,50.02,50.12]");
+        assert_eq!(
+            CubeCheck::parse(&json!({"cubeError":true}))
+                .unwrap()
+                .header(),
+            "invalid"
+        );
+        assert!(CubeCheck::parse(&json!({"cubeMeasuredMm":[25,50,75]})).is_ok());
+    }
+
+    #[test]
+    fn ambiguous_or_malformed_cube_reports_fail_closed() {
+        for report in [
+            json!({}),
+            json!({"cubeError":false}),
+            json!({"cubeError":"true"}),
+            json!({"cubeMeasuredMm":[49,50,51],"cubeError":true}),
+            json!({"cubeMeasuredMm":null}),
+            json!({"cubeMeasuredMm":[50,50]}),
+            json!({"cubeMeasuredMm":[50,50,50,50]}),
+            json!({"cubeMeasuredMm":["50",50,50]}),
+            json!({"cubeMeasuredMm":[24.99,50,50]}),
+            json!({"cubeMeasuredMm":[50,50,75.01]}),
+            json!({"cubeMeasuredMm":[50,f64::INFINITY,50]}),
+        ] {
+            let err = CubeCheck::parse(&report).unwrap_err();
+            assert_eq!(error_stage(&err), "scale_error");
         }
     }
 }

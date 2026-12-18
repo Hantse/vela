@@ -23,6 +23,7 @@ public partial class App
     bool HasPhoto => Tracking && status is { Simulation: false, Photo.Length: > 0 };
     bool CanStart => online && !Busy && !sending && status is not null && (status.Simulation || confirmed)
                      && !calibration.CameraBusy && (!calibration.Metric || (!status.Simulation && calibration.ReferenceMm.HasValue))
+                     && (!checkCube || CubeReady && CubeDimensions is not null)
                      && DateTime.UtcNow - lastStatus < TimeSpan.FromSeconds(6);
     static string MeshLabel(bool metric) => metric ? "Maillage PLY · mm" : "Maillage PLY";
 
@@ -130,6 +131,9 @@ public partial class App
             throw new InvalidDataException();
         if (status?.Id != next.Id || status?.State != next.State || status?.Simulation != next.Simulation)
         {
+            if (next.State is "running" or "stopping" || status?.Id != next.Id || next.Simulation)
+                ClearCube();
+            if (next.CubeMm is not null || status?.CubeMm is not null) lastNode = DateTime.MinValue;
             confirmed = edited = false;
             lastHistory = DateTime.MinValue;
             if (next.Total > 0)
@@ -166,7 +170,8 @@ public partial class App
     async Task Start()
     {
         if (!CanStart) return;
-        var settings = new Settings(profile.Id, settleMs, true, status!.Simulation, calibration.ReferenceMm);
+        var settings = new Settings(profile.Id, settleMs, true, status!.Simulation, calibration.ReferenceMm,
+                                    checkCube ? CubeDimensions : null);
         await Submit("api/scans", JsonContent.Create(settings, Api.Default.Settings));
     }
 

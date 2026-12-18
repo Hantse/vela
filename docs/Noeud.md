@@ -78,6 +78,8 @@ The PC saves each job in its own directory below `VELA_WORK`. Calibration jobs p
 | --- | --- |
 | Offline node or HTTP 401 | Open the scanner's Tailscale URL from the PC. Check the exact hostname, token and service status. A node appears offline after 45 seconds without contact. |
 | A calibration job stays queued | Match the PC and Pi releases. Calibration and fixed-camera jobs require node protocol version 2. |
+| A cube check stays queued | Wait for the full capture. Use a matching node that advertises cube support and install the matching metric worker. After a Pi service restart, use **Relancer le calcul** in history for a complete capture. |
+| The mesh is available but the cube values are missing | Check `cubeReason` in the local `mesh-mm.json`. Review placement, lighting and texture in the [cube guide](Calibration.md#5-run-an-automatic-cube-check). |
 | Calibration or scale failed | Check the PC terminal, Python environment, photo resolution, marker visibility and printed dimensions. The Pi receives a short error category. The local log contains the details. |
 | Job interrupted | The Pi releases a job after 120 seconds without a progress update or heartbeat. Cancellation invalidates the reservation immediately. The PC stops at its next exchange. Queue state is in memory, so submit interrupted work again after restarting the Pi. |
 | Mesh upload failed | The Pi accepts a PLY up to 256 MiB and requires 128 MiB of disk reserve. It checks the header for vertices and faces. Publication uses a hard link on the same filesystem, such as ext4. The local copy stays on the PC. |
