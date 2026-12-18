@@ -1,0 +1,168 @@
+<button class="cal-toggle" aria-controls="calibration" aria-expanded="@(open ? "true" : "false")" @onclick="Toggle">
+  <Icon Name="focus" />
+  Calibration
+  <small class="@(Active is not null && data?.State != "error" ? "cal-good" : "")">@Summary</small>
+  <span aria-hidden="true">@(open ? "−" : "+")</span>
+</button>
+
+<section id="calibration" hidden="@(!open)" aria-label="Calibration de la caméra">
+  @if (open)
+  {
+    <div class="cal-top">
+      <h2><Icon Name="focus" />Calibration de la caméra</h2>
+      <a href="https://hantse.github.io/vela/vela-targets-a4.pdf" target="_blank" rel="noopener">
+        <Icon Name="download" />Damier et disque · PDF A4
+      </a>
+    </div>
+    @if (Simulation)
+    {
+      <p class="cal-tip">En simulation, tu peux préparer les mires. La prise de photos et le calcul nécessitent la caméra réelle.</p>
+    }
+    else if (!Online || failed)
+    {
+      <p role="alert">Calibration inaccessible. Vérifie la connexion et la version du logiciel du Pi.
+        @if (Online)
+        {
+          <button class="cal-link" disabled="@polling" @onclick="Refresh">Réessayer</button>
+        }
+      </p>
+    }
+    else if (Scanning)
+    {
+      <p class="cal-tip">Attends la fin du scan avant de modifier la calibration.</p>
+    }
+    @if (error.Length > 0) { <p role="alert">@error</p> }
+    <div class="cal-grid">
+      <div>
+        <h3><span>01</span> Préparer le damier</h3>
+        <p>Imprime à 100 % sans ajuster à la page. Fixe le damier à plat sur un support rigide et mesure le côté d’une case.</p>
+        <label for="square">Côté mesuré en mm</label>
+        <input id="square" type="text" inputmode="decimal" maxlength="10" autocomplete="off"
+               @bind="square" @bind:event="oninput" disabled="@(Locked || Solving)"
+               aria-invalid="@(SquareMm.HasValue ? "false" : "true")" />
+        @if (!SquareMm.HasValue)
+        {
+          <small class="note">Entre une valeur de 1 à 100 mm.</small>
+        }
+        @if (!Offline && FixedFocus && !Simulation)
+        {
+          <p class="cal-good">Mise au point fixe · @French(data!.Focus!.Value)<br />@data.Width × @data.Height px</p>
+        }
+        else
+        {
+          <p>Sur le Pi, fixe la mise au point avec <code>SCANNER_LENS_POSITION</code> dans <code>/etc/scanner-pi.env</code>, puis redémarre le service hors scan.</p>
+        }
+      </div>
+      <div>
+        <h3><span>02</span> Photographier la mire</h3>
+        <p>Prends 12 à 24 photos nettes du damier complet. Déplace-le au centre puis vers les bords. Varie la distance et l’inclinaison sans couper les 9 × 6 coins intérieurs.</p>
+        <div class="cal-count" role="status">
+          @if (!Offline && !Simulation)
+          {
+            <b>@data!.Count / 24 photos</b>
+            @if (!string.IsNullOrEmpty(data.LastPhoto))
+            {
+              <a href="@data.LastPhoto" target="_blank" rel="noopener">Dernière photo</a>
+            }
+          }
+        </div>
+        <button class="cal-action" disabled="@(!CanCapture)" @onclick='() => Command("capture")'>
+          <Icon Name="camera" />@(Capturing ? "Prise en cours…" : data?.Count == 24 ? "Série complète" : "Prendre une photo")
+        </button>
+        @if (confirm == "reset")
+        {
+          <div class="cal-confirm" role="group" aria-label="Confirmation de la remise à zéro">
+            <span>Vider la série et arrêter tout calcul de calibration en cours ? Le profil actif sera conservé.</span>
+            <button class="cal-action" disabled="@Locked" @onclick='() => Command("reset")'>Confirmer</button>
+            <button class="cal-link" @onclick='() => confirm = ""'>Annuler</button>
+          </div>
+        }
+        else if (!Simulation && data is { Count: > 0 } or { State:"error" })
+        {
+          <button class="cal-link" disabled="@(Locked || !FixedFocus)" @onclick='() => Command("reset")'>
+            @(Solving ? "Annuler le calcul et vider la série" : "Recommencer la série")
+          </button>
+        }
+      </div>
+      <div>
+        <h3><span>03</span> Calculer le profil</h3>
+        <p>Le nœud de reconstruction calcule la calibration. En cas de réussite, le Pi applique automatiquement ce profil aux prochains scans de même résolution et mise au point.</p>
+        <small>Reconstruction · @NodeLabel</small>
+        @if (!Offline && !Simulation && !data!.Enabled)
+        {
+          <small class="note">Configure le nœud sur le Pi pour lancer le calcul.</small>
+        }
+        else if (NodeBusy)
+        {
+          <small class="note">Attends la fin de la reconstruction.</small>
+        }
+        <button class="cal-action" disabled="@(!CanSolve)" @onclick='() => Command("solve")'>
+          <Icon Name="chip" />@(data?.State == "queued" ? "En attente du PC…" : Solving ? "Calcul en cours…" : "Calculer sur le PC")
+        </button>
+        @if (!Offline && !Simulation && data!.State == "error")
+        {
+          <p role="alert">Échec de la calibration. @data.Message</p>
+        }
+        else if (!Offline && !Simulation && !string.IsNullOrWhiteSpace(data!.Message))
+        {
+          <p role="status">@data.Message</p>
+        }
+      </div>
+      <div>
+        <h3><span>04</span> Régler l’échelle</h3>
+        <p>Pour obtenir un maillage en millimètres, fixe le disque amovible au plateau et laisse ses repères visibles autour de l’objet. Mesure la distance entre les centres des repères 00 et 06.</p>
+        <label class="cal-check">
+          <input type="checkbox" @bind="metric" @bind:after="Notify"
+                 disabled="@(Scanning || (!metric && (Locked || Active is null)))" />
+          Utiliser le disque de référence
+        </label>
+        @if (metric)
+        {
+          <label for="reference">Distance 00–06 en mm</label>
+          <input id="reference" type="text" inputmode="decimal" maxlength="10" autocomplete="off"
+                 @bind="reference" @bind:event="oninput" @bind:after="Notify" disabled="@Locked"
+                 aria-invalid="@(ReferenceMm.HasValue ? "false" : "true")" />
+          @if (Active is null)
+          {
+            <small class="note">Profil indisponible. Décoche le disque pour scanner sans échelle.</small>
+          }
+          else if (!ReferenceMm.HasValue)
+          {
+            <small class="note">Entre la distance mesurée entre 130 et 150 mm.</small>
+          }
+          else
+          {
+            <small>Garde le disque en place pour chaque scan tant que cette option est cochée. Vérifie la mention « mm » sur le PLY dans l’historique.</small>
+          }
+        }
+        else
+        {
+          <small>@(Active is null ? "Cette option nécessite un profil actif." : "Sans disque, l’échelle du maillage reste indéterminée.")</small>
+        }
+      </div>
+    </div>
+    <div class="cal-report">
+      @if (Active is { } profile)
+      {
+        <div role="status">
+          <b class="cal-good">Profil actif · @profile.Width × @profile.Height px</b>
+          <span>@profile.Used vues retenues · Erreur de reprojection RMS de @French(profile.Rms) px</span>
+          <small>Une erreur plus faible indique un meilleur ajustement aux images. Elle ne mesure pas la précision en millimètres.</small>
+        </div>
+        <button class="cal-link" disabled="@(Locked || Solving)" @onclick='() => Command("disable")'>Désactiver le profil</button>
+      }
+      else
+      {
+        <small>@(Offline ? "État du profil indisponible." : "Aucun profil actif pour ce réglage. Le scan reste possible sans calibration.")</small>
+      }
+    </div>
+    @if (confirm == "disable" && Active is not null)
+    {
+      <div class="cal-confirm" role="group" aria-label="Confirmation">
+        <span>Désactiver le profil et l’échelle métrique pour les prochains scans ?</span>
+        <button class="cal-action" disabled="@(Locked || Solving)" @onclick='() => Command("disable")'>Confirmer</button>
+        <button class="cal-link" @onclick='() => confirm = ""'>Annuler</button>
+      </div>
+    }
+  }
+</section>

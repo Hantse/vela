@@ -4,3 +4,5 @@
 !node.rs
 !Cargo.toml
 !Cargo.lock
+!metric.py
+!requirements-metric.txt

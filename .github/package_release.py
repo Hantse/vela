@@ -1,4 +1,4 @@
-"""Paquets de publication issus d'une seule exécution de GitHub Actions."""
+"""Package a single GitHub Actions run."""
 # SPDX-License-Identifier: GPL-3.0-only
 from pathlib import Path
 import hashlib
@@ -19,17 +19,17 @@ def archive(path, files, source):
     with zipfile.ZipFile(path, "x", zipfile.ZIP_DEFLATED) as z:
         for name, file in files.items():
             if not file.is_file() or file.is_symlink() or not file.stat().st_size:
-                raise ValueError(f"Fichier absent, vide ou indirect {file}")
+                raise ValueError(f"Invalid release file {file}")
             z.write(file, name)
         z.writestr("Sources.txt", source + "\n")
     with zipfile.ZipFile(path) as z:
         if z.testzip() is not None:
-            raise ValueError(f"Archive endommagée {path}")
+            raise ValueError(f"Damaged archive {path}")
 
 
 def package(artifacts, out, repo, tag, sha):
     if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag):
-        raise ValueError(f"Version inattendue {tag}")
+        raise ValueError(f"Unexpected version {tag}")
     base = f"https://github.com/{repo}"
     source = f"{base}/tree/{sha}"
     out.mkdir(exist_ok=False)
@@ -49,15 +49,22 @@ def package(artifacts, out, repo, tag, sha):
         if not ext:
             for binary in bins:
                 (kit / binary).chmod(0o755)
-        files = bins + licenses + ["docs/Noeud.md", "reconstruction/README.md", "reconstruction/Dockerfile"]
-        archive(out / (name + ".zip"), {n: kit / n for n in files}, source)
+        files = bins + licenses + ["metric.py", "requirements-metric.txt", "docs/Noeud.md",
+                                   "docs/Calibration.md", "docs/vela-targets-a4.pdf",
+                                   "reconstruction/README.md", "reconstruction/Dockerfile"]
+        contents = {n: kit / n for n in files}
+        for path in ["docs/Raspberry-Pi.md", "site/assets/targets.svg", "logiciel/LIRE-MOI.md"]:
+            contents[path] = Path(path)
+        archive(out / (name + ".zip"), contents, source)
 
-    cad = artifacts / "mecanique"
+    cad = artifacts / "mechanics"
     pieces = sorted(Path("STL").glob("*.stl"))
     exports = sorted(p.relative_to(cad) for p in (cad / "STL").glob("*.stl"))
     if not pieces or exports != pieces:
-        raise ValueError("Les STL régénérés ne correspondent pas à la liste du dépôt")
+        raise ValueError("Generated and checked-in STL filenames differ")
     files = {p.as_posix(): cad / p for p in pieces}
+    files["docs/vela-targets-a4.pdf"] = Path("docs/vela-targets-a4.pdf")
+    files["docs/targets.py"] = Path("docs/targets.py")
     for name in licenses + ["Nomenclature.csv", "Scanner.py", "bras.py", "elevation.py",
                             "socle.py", "plateau.py", "marque.py", "impression.py", "requirements.txt"]:
         files[name] = Path(name)
@@ -69,15 +76,16 @@ def package(artifacts, out, repo, tag, sha):
                            Path("site/index.html").read_text(encoding="utf-8")))
     expected = {p.name for p in out.iterdir()}
     if links != expected:
-        raise ValueError(f"Liens de téléchargement incohérents {links ^ expected}")
+        raise ValueError(f"Unexpected site download links {links ^ expected}")
 
-    notes = f"""**Vela {tag}** · Prototype numérique · [Sources]({source})
+    notes = f"""**Vela {tag}** · Digital prototype · [Source code]({source})
 
-- **Raspberry Pi Zero 2 W** · Sur ton Pi, vérifie le système avec `dpkg --print-architecture`. Installe le kit `scanner-pi-arm64.tar.gz` ou `scanner-pi-armhf.tar.gz` correspondant. Vela démarre en simulation. [Installation]({base}/blob/{tag}/docs/Raspberry-Pi.md)
-- **Reconstruction** · Choisis l’archive Windows ou Linux x64. COLMAP avec CUDA et Tailscale sont à installer séparément. [Connexion au Pi]({base}/blob/{tag}/docs/Noeud.md)
-- **Impression** · `vela-stl.zip` regroupe les {len(pieces)} STL, la liste d’achats et les sources mécaniques. [Guide de montage]({base}/blob/{tag}/docs/Montage.md)
+- **Raspberry Pi Zero 2 W** · Run `dpkg --print-architecture` on your existing Pi and install the matching arm64 or armhf kit. The first run uses simulation. [Installation]({base}/blob/{tag}/docs/Raspberry-Pi.md)
+- **Reconstruction** · Choose the Windows or Linux x64 package. Install Tailscale and CUDA-enabled COLMAP separately. [Connect the node]({base}/blob/{tag}/docs/Noeud.md)
+- **Calibration** · Print the [two-page A4 target]({base}/raw/{tag}/docs/vela-targets-a4.pdf). The guided workflow uses an optional Python and OpenCV worker on the PC. [Set up metric scans]({base}/blob/{tag}/docs/Calibration.md)
+- **Printing** · `vela-stl.zip` contains {len(pieces)} STLs, the targets, the bill of materials and the mechanical sources. [Assembly guide]({base}/blob/{tag}/docs/Montage.md)
 
-Vérifie les téléchargements avec `SHA256SUMS.txt`. Le montage physique et le calcul GPU restent à valider.
+Use `SHA256SUMS.txt` to check your downloads. Physical assembly, full GPU reconstruction and real-world dimensional accuracy still need testing.
 """
     (out.parent / "release-notes.md").write_text(notes, encoding="utf-8")
 

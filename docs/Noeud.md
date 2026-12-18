@@ -1,12 +1,16 @@
-# Nœud de reconstruction Vela
+# Vela PC node
 
-Le PC interroge le Pi toutes les cinq secondes. Quand tu choisis un scan dans Blazor, le PC récupère les JPEG, pilote COLMAP et renvoie le maillage au Pi. Le PC n'ouvre aucun port. Le Pi garde les photos et le PLY final. Le PC garde une copie des photos et les fichiers intermédiaires.
+Run `vela-node` on your PC to process jobs requested from the scanner's Blazor interface. The PC polls the Pi every five seconds and downloads only the photos needed for a requested job. The Pi keeps the original photos and the final mesh. The PC keeps a working copy and all intermediate files. The node opens no listening port.
 
-## 1. Configurer le Pi
+For a one-off reconstruction without a connection to the Pi, use the [standalone CLI](../reconstruction/README.md).
 
-Installer le kit Vela et réserver l'interface au réseau privé avec [Tailscale Serve](https://tailscale.com/kb/1312/serve). Restreindre l'accès au scanner aux personnes autorisées à commander les moteurs et à lire les photos. L'interface et les routes de téléchargement sont accessibles à tout utilisateur admis sur ce service. Éviter Funnel et toute exposition publique.
+## 1. Connect the Pi
 
-Créer un secret aléatoire sur le Pi avec `openssl rand -hex 32`. L'enregistrer dans un gestionnaire de mots de passe et dans `/etc/scanner-pi.env` à l'aide de `sudoedit`. Renseigner une seule ligne `VELA_NODE_TOKEN=` suivie immédiatement des 64 caractères générés. Protéger ce fichier, puis relancer le service.
+Install Vela and configure [Tailscale Serve](https://tailscale.com/kb/1312/serve) on the Pi. Restrict access to people allowed to use the motors and download scans. The node secret authenticates job requests from the PC. Anyone who can reach the scanner interface can still operate it and download photos. Keep this service private and avoid public exposure through Funnel.
+
+Generate a random secret on the Pi with `openssl rand -hex 32`. Save it in a password manager and use `sudoedit /etc/scanner-pi.env` to add one line beginning with `VELA_NODE_TOKEN=` followed directly by all 64 hexadecimal characters. The browser never needs the token. Keep it out of source control, the web directory, URLs, command arguments and container images.
+
+When no scan is in progress, protect the configuration file and restart the service.
 
 ```sh
 sudo chown root:root /etc/scanner-pi.env
@@ -15,62 +19,92 @@ sudo systemctl restart scanner-pi
 sudo tailscale serve --bg http://127.0.0.1:8787
 ```
 
-Utiliser le nom HTTPS complet affiché par Tailscale. Le port local vaut 8787 par défaut et peut être réglé par `SCANNER_PORT`. L'absence de `VELA_NODE_TOKEN` désactive la reconstruction. Une valeur vide ou mal formée bloque le démarrage pour signaler l'erreur. Ne jamais placer le secret dans le code, le dossier web, Git, l'image Docker, une URL ou les arguments d'une commande.
+Copy the full HTTPS hostname displayed by Tailscale. If you changed `SCANNER_PORT`, use the matching loopback port. Omitting `VELA_NODE_TOKEN` disables the node. An empty or malformed token prevents service startup.
 
-## 2. Démarrer le PC
+## 2. Install the PC tools
 
-Installer Tailscale et une version NVIDIA/CUDA de [COLMAP](https://colmap.github.io/install.html) incluant `patch_match_stereo` et `poisson_mesher`. Vérifier `colmap -h`. Télécharger le nœud pour [Windows x64](https://github.com/Hantse/vela/releases/latest/download/vela-node-windows-x64.zip) ou [Linux x64](https://github.com/Hantse/vela/releases/latest/download/vela-node-linux-x64.zip). Utiliser la [même version](https://github.com/Hantse/vela/releases) que sur le Pi. Extraire les deux exécutables dans le même dossier. Sous Linux, exécuter `chmod +x vela-node vela-reconstruct` dans ce dossier. Pour le compiler depuis la racine du dépôt, utiliser `cargo build --locked --release --manifest-path reconstruction/Cargo.toml --bins`. Les deux binaires sont dans `reconstruction/target/release` avec la configuration Cargo standard. Le [CLI manuel](../reconstruction/README.md) reste disponible.
+Install Tailscale and [COLMAP with CUDA](https://colmap.github.io/install.html). Check that `colmap -h` lists `patch_match_stereo` and `poisson_mesher`. Download the node for [Windows x64](https://github.com/Hantse/vela/releases/latest/download/vela-node-windows-x64.zip) or [Linux x64](https://github.com/Hantse/vela/releases/latest/download/vela-node-linux-x64.zip). Use the [same release](https://github.com/Hantse/vela/releases) as the Pi, especially for calibration and scale jobs. Extract the complete package. On Linux, run `chmod +x vela-node vela-reconstruct` in the extracted folder. The [CLI guide](../reconstruction/README.md) includes source build instructions.
 
-Sous Windows, ouvrir PowerShell dans le dossier du binaire. Adapter le nom de machine et le chemin de COLMAP. Choisir un disque disposant de plusieurs dizaines de Go libres.
+For guided camera calibration and millimetre output, install Python 3.11+ and the optional OpenCV packages in a virtual environment. Follow the [native setup commands](../reconstruction/README.md#optional-camera-profile-and-millimetre-scale) before starting the node. These commands install `requirements-metric.txt` and set `VELA_PYTHON` and `VELA_METRIC_SCRIPT`. Keep the shell open. The node uses a trusted local `metric.py` next to the executable by default. Review the [calibration procedure](Calibration.md) before capturing the checkerboard or scale target.
+
+## 3. Start the node
+
+Use the directory containing the extracted executables. Replace the sample hostname and paths. Choose a working drive with several dozen GB free. The first example uses Windows PowerShell.
 
 ```powershell
-$env:VELA_PI_URL = "https://scanner.exemple.ts.net"
+$env:VELA_PI_URL = "https://scanner.example.ts.net"
 $env:VELA_WORK = "D:\Vela"
 $env:VELA_COLMAP = "D:\COLMAP\bin\colmap.exe"
-$key = Read-Host "Secret du nœud" -AsSecureString
+$key = Read-Host "Node secret" -AsSecureString
 $env:VELA_NODE_TOKEN = [System.Net.NetworkCredential]::new("", $key).Password
 try { .\vela-node.exe } finally { Remove-Item Env:VELA_NODE_TOKEN }
 ```
 
-Sous Linux, dans Bash avec `colmap` disponible dans le PATH, utiliser le même secret.
+On Linux with COLMAP in the PATH, use Bash.
 
 ```bash
-export VELA_PI_URL=https://scanner.exemple.ts.net
+export VELA_PI_URL=https://scanner.example.ts.net
 export VELA_WORK="$HOME/Vela"
-read -rs -p "Secret du nœud " VELA_NODE_TOKEN
+read -rs -p "Node secret " VELA_NODE_TOKEN
 export VELA_NODE_TOKEN
 ./vela-node
 unset VELA_NODE_TOKEN
 ```
 
-`VELA_COLMAP` est facultatif. Pour un essai à travers un tunnel local, le client accepte aussi `http://127.0.0.1:8787`. Les autres origines HTTP et les redirections sont refusées. Le secret doit rester privé sur les deux hôtes. Le nœud retire cette variable du processus COLMAP.
+| Variable | Purpose |
+| --- | --- |
+| `VELA_PI_URL` | Required. HTTPS root URL ending in `.ts.net` with no path. Local testing also accepts HTTP on `127.0.0.1` or `localhost`. Redirects are refused. |
+| `VELA_NODE_TOKEN` | Required on both machines. The node removes it from the environment of COLMAP and Python. |
+| `VELA_WORK` | PC storage directory. Defaults to `vela-work` under the current directory. |
+| `VELA_COLMAP` | Optional path to the COLMAP executable. Defaults to `colmap`. |
+| `VELA_PYTHON` | Optional Python executable path. Defaults to `python` on Windows and `python3` on Linux. |
+| `VELA_METRIC_SCRIPT` | Optional override for the trusted local calibration and scaling script. |
 
-## 3. Lancer et suivre un calcul
+Use `vela-node --once` to poll once, process at most one job and exit. Without this flag the node keeps polling.
 
-1. Attendre le signal de présence du nœud dans l'interface. Le bouton de reconstruction cible les scans réels terminés. Les simulations n'ont aucun JPEG.
-2. Pour un fond fixe, préparer les [masques PNG](../reconstruction/README.md) avant de demander le calcul. Les placer sous `VELA_WORK/masques/scan-123/image_0001.jpg.png` en remplaçant l'identifiant et le numéro de chaque image. Si ce dossier existe, tous les masques sont requis.
-3. Demander la reconstruction. Un seul travail peut être en attente ou en cours. Un nœud qui démarre plus tard peut prendre la demande en attente. L'indicateur avance par étapes, avec une progression proportionnelle au nombre d'images pendant le transfert. Il ne prédit pas la durée restante.
-4. Télécharger `mesh.ply` depuis l'historique. Vérifier la géométrie et l'échelle dans un éditeur 3D. Sur le PC, le sous-dossier `scan-<id>-<travail>/resultat` conserve le maillage, le nuage de points et les fichiers COLMAP. Les originaux et un maillage déjà publié ne sont jamais remplacés par le protocole.
+## 4. Request a job
 
-Le Pi accepte un PLY de 256 Mio maximum avec un en-tête déclarant des sommets et des faces. Le contrôle porte sur l'en-tête. Le transfert s'effectue en continu et nécessite 128 Mio de réserve sur le disque du Pi. La publication utilise un lien physique sur le même système de fichiers, par exemple ext4. Un fichier dépassant la limite reste disponible sur le PC.
+1. Wait for the scanner interface to show an online node. A queued job can also wait for a PC that connects later. Vela handles one job at a time.
+2. If you want metric output, complete [camera calibration](Calibration.md) before scanning the object. Use the printed scale target and the measured distance between opposite marker centres during the scan. Calibration requires a real camera. Simulated scans contain no photos.
+3. For a stationary background, prepare optional [PNG masks](../reconstruction/README.md#prepare-the-photos) before requesting reconstruction. Place them in `VELA_WORK/masques/scan-123/image_0001.jpg.png`, adjusting the scan ID and photo number. If that directory exists, every photo needs a matching mask.
+4. Request reconstruction for a completed physical scan. Progress tracks image transfer and processing stages. It does not predict remaining time.
+5. Download the PLY from scan history. Check the reported units, inspect the surface and verify a known dimension. When a scale measurement fails, Vela withholds the result from the Pi. An unscaled mesh may remain on the PC.
 
-La file est en mémoire. Après redémarrage du Pi, relancer une demande interrompue. Le signal de présence expire après 45 secondes et la réservation d'un nœud après 120 secondes sans progression ni rappel. L'annulation invalide immédiatement la réservation et arrête le calcul au prochain échange du client. Vérifier le terminal du PC en cas d'erreur. Les fichiers intermédiaires sont conservés pour diagnostic. `vela-node --once` limite l'exécution à une interrogation et au plus un travail.
+The PC saves each job in its own directory below `VELA_WORK`. Calibration jobs produce `cal-<id>-<job>/profile.json`. Reconstruction jobs keep their files in `scan-<id>-<job>/resultat`. The original `mesh.ply` there uses reconstruction units. A verified scale job produces a separate `mesh-mm.ply` and `mesh-mm.json`. The node uploads only the requested mesh. Existing published meshes are never overwritten.
 
-## Option Docker avec NVIDIA
+## Troubleshooting
 
-L'image du [Dockerfile](../reconstruction/Dockerfile) contient les deux binaires. Pour le nœud, le conteneur doit pouvoir résoudre et joindre le nom Tailscale du Pi. Le volume monté sous `/travail` doit être accessible en écriture. Exemple Bash après export du secret et de l'URL comme ci-dessus, depuis la racine du dépôt.
+| Symptom | What to check |
+| --- | --- |
+| Offline node or HTTP 401 | Open the scanner's Tailscale URL from the PC. Check the exact hostname, token and service status. A node appears offline after 45 seconds without contact. |
+| A calibration job stays queued | Match the PC and Pi releases. Calibration and fixed-camera jobs require node protocol version 2. |
+| Calibration or scale failed | Check the PC terminal, Python environment, photo resolution, marker visibility and printed dimensions. The Pi receives a short error category. The local log contains the details. |
+| Job interrupted | The Pi releases a job after 120 seconds without a progress update or heartbeat. Cancellation invalidates the reservation immediately. The PC stops at its next exchange. Queue state is in memory, so submit interrupted work again after restarting the Pi. |
+| Mesh upload failed | The Pi accepts a PLY up to 256 MiB and requires 128 MiB of disk reserve. It checks the header for vertices and faces. Publication uses a hard link on the same filesystem, such as ext4. The local copy stays on the PC. |
+
+## NVIDIA Docker option
+
+The [Dockerfile](../reconstruction/Dockerfile) builds both programs. The container needs access to the Pi's Tailscale hostname and write access to the working volume. From the repository root in Bash, with `VELA_PI_URL`, `VELA_WORK` and `VELA_NODE_TOKEN` already set, run the following.
 
 ```bash
 mkdir -p "$VELA_WORK"
 docker build -t vela-reconstruct:local reconstruction
 docker run --rm --gpus all --user "$(id -u):$(id -g)" \
-  --env VELA_PI_URL --env VELA_NODE_TOKEN --env VELA_WORK=/travail \
-  --mount "type=bind,src=$VELA_WORK,dst=/travail" \
+  --env VELA_PI_URL --env VELA_NODE_TOKEN --env VELA_WORK=/work \
+  --mount "type=bind,src=$VELA_WORK,dst=/work" \
   --entrypoint /usr/local/bin/vela-node vela-reconstruct:local
 ```
 
-Réserver l'accès au démon Docker aux administrateurs de confiance. Pour une instance de calcul tierce, préférer le CLI manuel avec un seul scan et sans le secret du Pi.
+Restrict access to the Docker daemon. On rented GPU infrastructure, use the standalone CLI with one scan and keep the Pi token private.
 
-## Contrôle local sans matériel
+## Local integration test
 
-Après compilation de débogage des deux projets avec Cargo, depuis la racine du dépôt, lancer `python reconstruction/test_node.py logiciel/target/debug/scanner-pi reconstruction/target/debug/vela-node` en ajoutant les extensions `.exe` sur Windows. Ce test requiert Python et rustc. Il utilise un port local temporaire, un manifeste fictif, des données JPEG simulées et une doublure de COLMAP. Il ne mesure pas la qualité du calcul GPU.
+Build both projects in debug mode and run the test from the repository root. Add `.exe` to the two executable paths on Windows.
+
+```sh
+cargo build --locked --manifest-path logiciel/Cargo.toml
+cargo build --locked --manifest-path reconstruction/Cargo.toml --bins
+python3 reconstruction/test_node.py logiciel/target/debug/scanner-pi reconstruction/target/debug/vela-node
+```
+
+The test uses temporary loopback ports, synthetic photos, a simulated job server and local stand-ins for COLMAP and the optical helper. It exercises job handling, cancellation, redirects, fixed camera parameters and millimetre uploads. It does not operate motors or measure optical accuracy.

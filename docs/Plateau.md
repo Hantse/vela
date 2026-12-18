@@ -1,26 +1,26 @@
-# Plateau Ø210 – montage du prototype
+# Assembling the 210 mm turntable prototype
 
-La grande roue est intégrée au plateau P01. Le moteur entraîne un pignon P02 remplaçable. Deux roulements 608ZZ superposés guident le moyeu sur la platine P03. Aucune bille libre n’est nécessaire. Le centre de rotation est au milieu de la face supérieure, à Z = 0 mm.
+The large gear is part of the P01 platter. The motor drives a replaceable P02 pinion. Two stacked 608ZZ bearings in the P03 mounting plate guide the hub. No loose bearing balls are required. The rotation axis passes through the center of the top surface at Z = 0 mm.
 
-La jupe périphérique de P01 descend jusqu’à Z = −15,3 mm et laisse un joint de 2,7 mm au-dessus de P03. Le bord extérieur de la jupe est arrondi à R2,5. Le chanfrein supérieur de 0,8 mm conserve une face plane de Ø208,4 mm. Vérifier tout autour, avant de motoriser, que la jupe passe librement devant le support du bras. Imprimée face utile contre le lit, la jupe se construit sans support.
+The outer skirt of P01 extends down to Z = −15.3 mm, leaving a 2.7 mm gap above P03. The outside edge of the skirt has a 2.5 mm radius. The 0.8 mm top chamfer leaves a flat surface 208.4 mm in diameter. Before powering the motor, turn the platter by hand through a full revolution and check that the skirt clears the arm bracket. Printing the platter face down allows the skirt to build without supports.
 
-| Achat pour le plateau seul | Quantité | Interface à vérifier avant impression |
+| Hardware for the turntable | Quantity | Check before printing |
 |---|---:|---|
-| Moteur NEMA 17 court | 1 | Enveloppe 42,3 × 42,3 × 23 mm, entraxes 31, pilote Ø22 × 2, axe Ø5 débordant de 20 à 22 mm, connecteur orienté vers le centre |
-| 608ZZ | 2 | Ø8 × Ø22 × 7 mm |
-| Vis tête fraisée M8 × 45 | 1 | Fraisure de 90°, tête Ø18 maxi. Préférer une portée lisse compatible avec les deux roulements. |
-| Écrou frein M8 | 1 | Clé de 13, hauteur modélisée de 8 mm |
-| Vis tête fraisée M3 × 14 | 4 | Fraisure de 90°, vérifier 4 mm de prise utile dans le moteur |
-| Vis sans tête M3 × 5 et écrou M3 | 1 jeu | Écrou d’épaisseur 2,4 mm, clé de 5,5 mm |
-| Fixations M3 du socle | 4 | À compter avec le socle. Quatre passages Ø3,5 sur cercle Ø190. |
+| Short NEMA 17 motor | 1 | Body 42.3 × 42.3 × 23 mm, mounting holes 31 mm apart, Ø22 × 2 mm locating boss, Ø5 mm shaft protruding 20–22 mm, connector facing the center |
+| 608ZZ bearing | 2 | Ø8 × Ø22 × 7 mm |
+| M8 × 45 countersunk screw | 1 | 90° countersink, Ø18 mm maximum head diameter. Prefer a smooth shank that spans both bearings. |
+| M8 locknut | 1 | 13 mm across flats, 8 mm high in the model |
+| M3 × 14 countersunk screw | 4 | 90° countersink. Verify 4 mm of effective thread engagement in the motor. |
+| M3 × 5 set screw and M3 nut | 1 set | Nut thickness 2.4 mm, 5.5 mm across flats |
+| M3 base fasteners | 4 | Count these with the base hardware. Four Ø3.5 mm clearance holes on a Ø190 mm bolt circle. |
 
-**Impression.** Imprimer P01 face utile contre le lit et P03 grande face plane contre le lit, en retournant ces deux pièces par rapport au STEP. Orienter P02 et P04 debout, comme dans l’assemblage. Laisser le logement de l’écrou du pignon ouvert en haut et vérifier le pontage du petit perçage transversal. Éviter les surépaisseurs au pied des dents. Étalonner d’abord les alésages sur une petite chute. Le paramètre ALESAGE_608 vaut 22,10 mm en CAO. Les deux bagues extérieures doivent tenir dans le logement sans tourner librement ni forcer au montage.
+**Printing.** Place the working face of P01 and the large flat face of P03 against the print bed. Both parts are upside down relative to the STEP assembly. Print P02 and P04 upright as shown in the assembly. Leave the pinion nut pocket open at the top and check how the slicer bridges the small cross hole. Avoid excess material at the tooth roots. Test the bearing fit on a small sample first. The CAD parameter `ALESAGE_608` is 22.10 mm. Both outer races should stay in place without spinning in the housing or requiring excessive force during insertion.
 
-1. Monter le moteur par-dessous P03 avec les quatre M3 fraisées. Les têtes doivent être au niveau de la face supérieure ou en retrait. Contrôler que les vis ne talonnent pas.
-2. Insérer les deux 608ZZ par le dessus de P03 en appuyant uniquement sur les bagues extérieures. Contrôler que la face du second roulement est alignée avec le dessus de P03.
-3. Insérer l’écrou M3 sur chant dans P02 puis engager la vis sans tête par la périphérie. Glisser P02 sur l’arbre. Une cale provisoire de 1,5 mm entre le pignon et P03 donne la hauteur voulue. Serrer la vis contre le méplat, s’il existe, retirer la cale et vérifier que la vis reste sous le fond des dents.
-4. Mettre P01 en place en faisant coïncider les dents. Insérer la M8 depuis le dessus, enfiler la bague d’appui imprimée P04 sous le roulement inférieur, puis monter l’écrou frein par-dessous avant de fermer le socle. La tête doit rester affleurante ou en retrait. Régler le serrage au minimum nécessaire pour supprimer le jeu sans freiner les roulements ni écraser P04.
-5. Connecter le moteur, présenter la platine P03 sur ses quatre appuis et veiller au passage des câbles. Le trou de service Ø8 situé en bordure de P01 donne accès à chacune des quatre fixations M3 du socle. Aligner le trou avec la première fixation puis tourner lentement le plateau d’un quart de tour entre les vis. Faire ce montage hors tension.
-6. Déposer le bouchon P05 dans son épaulement Ø12, sans le coller. Imprimer sa face large contre le lit. Son avant-trou Ø2,6 permet de l’extraire en y engageant une M3 sur quelques tours. Contrôler le faux-rond au bord du plateau, la rotation sur un tour complet et le passage des câbles. Essayer à vide puis avec une petite masse centrée. Le comportement en porte-à-faux et la charge admissible restent à mesurer.
+1. Mount the motor under P03 with the four countersunk M3 screws. Keep their heads flush with or below the top surface. Check that the screws do not bottom out.
+2. Insert both 608ZZ bearings from the top of P03, pressing only on their outer races. The second bearing should sit flush with the top of P03.
+3. Insert the M3 nut on edge into P02 and start the set screw from the outside. Slide P02 onto the motor shaft. Place a temporary 1.5 mm shim between the pinion and P03 to set the height. Tighten the screw against the shaft flat if present. Remove the shim and check that the screw stays below the tooth roots.
+4. Fit P01 and mesh the teeth. Insert the M8 screw from above. Slide the printed P04 thrust spacer onto the screw below the lower bearing, then install the locknut from below before closing the base. Keep the screw head flush or recessed. Tighten only enough to remove play without binding the bearings or crushing P04.
+5. With power disconnected, connect the motor and lower P03 onto its four supports, checking cable clearance. The Ø8 mm service hole near the edge of P01 gives access to all four M3 base fasteners. Align the hole with the first fastener, then slowly turn the platter a quarter turn between screws.
+6. Fit P05 into its Ø12 mm recess without glue. Print this plug with its wider face on the bed. To remove it, turn an M3 screw a few turns into the Ø2.6 mm pilot hole and pull. Check runout at the rim, free rotation through a full turn and cable clearance. Test the empty platter first, then add a small, centered weight. Off-center loading and maximum capacity still need physical testing.
 
-**Contrôles numériques.** Dix solides valides, aucune intersection volumique entre les pièces modélisées à la position de départ. Le rapport est de 120/20 = 6. Les profils de denture ont été contrôlés en 2D sur 361 positions d’un pas complet (3° de plateau, 18° de pignon en sens opposé). L’écart minimal entre flancs au milieu du jeu est de 0,136 mm pour un entraxe de 70,2 mm. Ce jeu théorique sans charge reste à vérifier avec les tolérances de l’imprimante. Les petites vis, connecteurs et câbles ne sont pas modélisés ici.
+**CAD checks.** All ten solids are valid, with no overlapping volume in the starting position. The gear ratio is 120/20 = 6. The 2D tooth profiles were checked at 361 positions over one full tooth pitch, corresponding to 3° of platter rotation and 18° of pinion rotation in the opposite direction. With the gears centered in their backlash and the axes 70.2 mm apart, the minimum flank gap was 0.136 mm. Check this theoretical unloaded clearance against the tolerances of your printer. The model omits small screws, connectors and cables.

@@ -14,7 +14,7 @@ use std::{
     time::Duration,
 };
 
-const HELP:&str="vela-node [--once]\nVariables requises : VELA_PI_URL, VELA_NODE_TOKEN (64 chiffres hexadécimaux).\nFacultatives : VELA_WORK (dossier local), VELA_COLMAP (exécutable).\n--once interroge le Pi une fois, traite au plus un scan puis sort.";
+const HELP:&str="vela-node [--once]\nVariables requises : VELA_PI_URL, VELA_NODE_TOKEN (64 chiffres hexadécimaux).\nFacultatives : VELA_WORK (dossier local), VELA_COLMAP (exécutable), VELA_PYTHON, VELA_METRIC_SCRIPT.\n--once interroge le Pi une fois, traite au plus un travail puis sort.";
 const LIMIT: u64 = 64 * 1024 * 1024;
 
 struct Client {
@@ -108,9 +108,14 @@ impl Client {
         Ok(())
     }
     fn photo(&self, scan: &str, name: &str, dir: &Path) -> io::Result<()> {
+        let route = if scan.starts_with("cal-") {
+            "calibration"
+        } else {
+            "scans"
+        };
         let res = http(
             self.agent
-                .get(&format!("{}/api/scans/{scan}/{name}", self.url))
+                .get(&format!("{}/api/{route}/{scan}/{name}", self.url))
                 .timeout(Duration::from_secs(75))
                 .call(),
         )?;
@@ -135,7 +140,17 @@ impl Client {
         }
         Ok(())
     }
-    fn run(&self, id: &str, count: u64, job: &str) -> io::Result<()> {
+    fn run(&self, id: &str, count: u64, job: &str, data: &Value) -> io::Result<()> {
+        let solving = id.starts_with("cal-");
+        let reference = match &data["referenceMm"] {
+            Value::Null => None,
+            v => Some(
+                v.as_f64()
+                    .ok_or_else(|| io::Error::other("Référence invalide."))?,
+            ),
+        };
+        let profile = &data["calibration"];
+        let metric = pipeline::Metric::new((!profile.is_null()).then_some(profile), reference)?;
         let dir = self.work.join(format!("{id}-{job}"));
         fs::create_dir(&dir)?;
         let input = dir.join("photos");
@@ -153,24 +168,54 @@ impl Client {
             }
             self.photo(id, &format!("image_{n:04}.jpg"), &input)?;
         }
+        if solving {
+            let dimension = |name: &str| {
+                data[name]
+                    .as_u64()
+                    .and_then(|n| u16::try_from(n).ok())
+                    .unwrap_or_default()
+            };
+            let result = pipeline::calibrate(
+                &input,
+                &dir.join("profile.json"),
+                data["squareMm"].as_f64().unwrap_or_default(),
+                dimension("width"),
+                dimension("height"),
+                false,
+                |stage, progress| self.report(job, stage, progress),
+            )?
+            .ok_or_else(|| io::Error::other("Profil absent."))?;
+            http(
+                self.post("calibration")
+                    .set("X-Vela-Job", job)
+                    .send_json(result),
+            )?;
+            println!("{id} terminé. Profil envoyé au Pi.");
+            return Ok(());
+        }
         let masks = self.work.join("masques").join(id);
-        pipeline::reconstruct(
+        let path = pipeline::reconstruct(
             &input,
             &output,
             masks.is_dir().then_some(masks),
+            &metric,
             false,
             |stage, progress| self.report(job, stage, progress),
         )?;
         self.report(job, "upload", 98)?;
-        let mesh = File::open(output.join("mesh.ply"))?;
+        let mesh = File::open(path)?;
         let size = mesh.metadata()?.len();
         if size > 256 * 1024 * 1024 {
             return Err(io::Error::other(
                 "Maillage supérieur à 256 Mio. Le fichier reste sur le PC.",
             ));
         }
+        let mut upload = self.post("mesh");
+        if reference.is_some() {
+            upload = upload.set("X-Vela-Units", "mm");
+        }
         http(
-            self.post("mesh")
+            upload
                 .set("X-Vela-Job", job)
                 .set("Content-Type", "application/octet-stream")
                 .set("Content-Length", &size.to_string())
@@ -181,7 +226,7 @@ impl Client {
         Ok(())
     }
     fn poll(&self) -> io::Result<()> {
-        let response = http(self.post("claim").call())?;
+        let response = http(self.post("claim").set("X-Vela-Protocol", "2").call())?;
         let data: Value = serde_json::from_reader(response.into_reader().take(4096))?;
         if data.is_null() {
             return Ok(());
@@ -189,8 +234,14 @@ impl Client {
         let id = data["scanId"].as_str().unwrap_or_default();
         let job = data["job"].as_str().unwrap_or_default();
         let count = data["count"].as_u64().unwrap_or(0);
+        let prefix = match &data["kind"] {
+            Value::Null => "scan-", // Compatibilité avec les anciens Pi.
+            v if v == "scan" => "scan-",
+            v if v == "calibration" => "cal-",
+            _ => return Err(io::Error::other("Type de travail inconnu.")),
+        };
         if !id
-            .strip_prefix("scan-")
+            .strip_prefix(prefix)
             .is_some_and(|s| (1..=24).contains(&s.len()) && s.bytes().all(|c| c.is_ascii_digit()))
             || job.len() != 32
             || !job.bytes().all(|b| b.is_ascii_hexdigit())
@@ -200,9 +251,9 @@ impl Client {
                 "Identifiants ou nombre de photos invalides.",
             ));
         }
-        let result = self.run(id, count, job);
-        if result.is_err() {
-            let _ = self.report(job, "error", 0);
+        let result = self.run(id, count, job, &data);
+        if let Err(e) = &result {
+            let _ = self.report(job, pipeline::error_stage(e), 0);
         }
         result
     }

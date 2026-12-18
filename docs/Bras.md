@@ -1,30 +1,30 @@
-## Bras et caméra
+## Arm and camera
 
-Le bras comprend deux pièces creuses. Le rayon extérieur de 4,5 mm se prolonge sur le coude. Le canal intérieur a des angles arrondis de rayon 2,1 mm. Les deux demi-brides restent planes au niveau de leur joint. La caméra est en portrait pour orienter sa nappe vers l’intérieur du coude. Vérifier la rotation des images dans le logiciel de capture et conserver la même orientation sur toute une série.
+The arm consists of two hollow parts. The outer 4.5 mm radius continues around the elbow, and the cable channel has 2.1 mm corner radii. The two flanges meet on flat faces. Mount the camera in portrait orientation with the ribbon cable pointing into the elbow. Check image rotation in the capture software and keep the same orientation throughout each scan.
 
-| Repère | Quantité | Fonction | Encombrement X × Y × Z en mm |
+| Part | Quantity | Function | Overall X × Y × Z dimensions in mm |
 |---|---|---|---|
-| B01_Longeron | 1 | Bras et liaison au secteur | 33 × 213 × 26 |
-| B02_Coude_camera | 1 | Coude, conduit et platine de réglage | 173,5 × 64,9 × 26 |
-| RB01_Arducam_B0371 | 1 | Caméra IMX519 en boîtier ABS, enveloppe de contrôle | 35,12 × 14,9 × 40,12 |
+| B01_Longeron | 1 | Arm beam and sector gear mount | 33 × 213 × 26 |
+| B02_Coude_camera | 1 | Elbow, cable channel and adjustable mounting plate | 173.5 × 64.9 × 26 |
+| RB01_Arducam_B0371 | 1 | Clearance model of the IMX519 camera in its ABS housing | 35.12 × 14.9 × 40.12 |
 
-Le modèle représente l'encombrement du [module B0371](https://www.arducam.com/imx519-autofocus-camera-module-for-raspberry-pi-arducam-b0371.html). Vérifier que le boîtier reçu possède le filetage arrière 1/4-20. Les cotes d'interface proviennent du STEP du fabricant. L'enveloppe simplifiée a été dessinée pour ce projet.
+The model represents the space occupied by the [B0371 module](https://www.arducam.com/imx519-autofocus-camera-module-for-raspberry-pi-arducam-b0371.html). Check that your housing has the 1/4-20 thread on the back. The mounting dimensions come from the manufacturer's STEP file. The simplified clearance model was drawn for this project.
 
-### Montage
+### Assembly
 
-1. Imprimer B01 et B02 à plat comme dans l’assemblage à 0°. Les deux pièces font 26 mm d’épaisseur. Laisser le canal de 9,5 × 21 mm sans supports internes. Contrôler les ponts au niveau du coude, la bouche latérale et les trous horizontaux dans le trancheur. Ébavurer l'intérieur avant le passage de la nappe.
-2. À blanc, vérifier le passage d'un ruban de largeur identique à la nappe. Faire suivre au ruban la courbe de rayon médian 22 mm. Engager la petite extrémité de la nappe CSI côté caméra dans B02, puis dans B01. La sortir par la lumière extérieure du longeron entre 55 et 86 mm du pivot. Prévoir environ 300 mm du connecteur de caméra à cette sortie, puis la longueur mesurée jusqu’au Pi avec une boucle libre pour toute la course. Vérifier le sens des contacts, les rayons de courbure et la stabilité de la capture avant l’assemblage définitif.
-3. Réunir les brides avec deux vis M3 × 16, quatre rondelles plates M3 et deux écrous frein M3. Les trous Ø3,4 ont un entraxe de 24 mm. Serrer progressivement sans écraser les oreilles et vérifier que le filetage traverse la bague de freinage.
-4. Mettre le longeron sur le pivot M8, alésage de passage Ø8,6. Le fixer au secteur par deux vis M4 aux rayons 21 et 40 mm. Le longeron prend 14 mm sur l’axe et sur chaque vis. Vérifier la retenue mécanique avant de poser la caméra.
-5. Placer l’Arducam dos contre la platine, sortie de nappe vers le coude. Utiliser une vis photo 1/4-20 UNC de 8 mm sous tête, tête large. La platine de 5 mm laisse 3 mm de filetage saillant. Vérifier cette prise sur le boîtier réel avant serrage et adapter avec une rondelle si nécessaire. Centrer la vis dans la lumière de réglage ±3 mm. Ajuster sur une mire placée 40 mm au-dessus du centre du plateau, puis immobiliser la caméra sans forcer sur l’insert.
-6. Maintenir le bras et contrôler la course lente de 0 à 45° avant de lancer un scan. Guider la boucle de nappe du côté extérieur, à l’écart des dents, des têtes de vis et du plateau. Vérifier qu’aucune traction n’atteint le connecteur. La nappe et la visserie du bras ne sont pas représentées dans le modèle.
+1. Print B01 and B02 flat as shown in the 0° assembly. Both parts are 26 mm thick. Keep supports out of the 9.5 × 21 mm channel. Check the bridges at the elbow, side opening and horizontal holes in your slicer. Deburr the channel before inserting the ribbon cable.
+2. First test the path with a strip of material as wide as the ribbon cable. Guide it around the bend, which has a centerline radius of 22 mm. Starting at the camera end, feed the narrow end of the CSI ribbon cable through B02 and then B01. Bring it out through the slot on the outside of the beam, 55–86 mm from the pivot. Allow about 300 mm from the camera connector to this opening, then measure the remaining run to the Pi. Include a slack loop that accommodates the full range of motion. Check contact orientation, bend radii and reliable capture before final assembly.
+3. Join the flanges with two M3 × 16 screws, four M3 flat washers and two M3 locknuts. The Ø3.4 mm holes are 24 mm apart. Tighten gradually without crushing the mounting ears. Check that the threads extend through the locking ring.
+4. Fit the beam to the M8 pivot through the Ø8.6 mm clearance hole. Attach it to the sector gear with two M4 screws at radii of 21 and 40 mm. The beam takes up 14 mm of length on the pivot and each screw. Check the mechanical restraint before mounting the camera.
+5. Place the back of the Arducam against the mounting plate with the cable exit facing the elbow. Use a wide-head 1/4-20 UNC camera screw measuring 8 mm under the head. The 5 mm plate leaves 3 mm of thread protruding. Verify this engagement on the actual housing before tightening and add a washer if needed. Center the screw in the ±3 mm adjustment slot. Aim the camera at a target 40 mm above the center of the platter. Secure it without overtightening the insert.
+6. Support the arm and check the full 0–45° range slowly before starting a scan. Route the cable loop along the outside, away from gear teeth, screw heads and the platter. Make sure the cable does not pull on its connector. The model omits the ribbon cable and arm fasteners.
 
-Pour la finition, les deux demi-brides peuvent recevoir un liseré peint cuivre orangé (#e47b45) sur leur chant extérieur. Laisser les faces de contact et les portées des rondelles libres.
+For an optional finish, paint a thin copper-orange stripe (#e47b45) along the outer edges of both flanges. Leave mating faces and washer seats unpainted.
 
-### Contrôles et limites
+### Checks and limitations
 
-L’ouverture optique nominale est centrée en (0, −245, 40) mm à l’horizontale et regarde vers +Y. Le bras s’élève par rotation négative autour de X passant par (0, 0, 40). À 45°, l’ouverture se trouve en (0, −173,2, 213,2) mm. L’axe de vis du boîtier se trouve 2,36 mm à droite de l’axe optique dans ce repère. La mise au point et le champ utile restent à tester sur la caméra réelle.
+With the arm horizontal, the nominal optical opening is centered at (0, −245, 40) mm and faces +Y. The arm rises by rotating in the negative direction around an axis parallel to X through (0, 0, 40). At 45°, the opening is at (0, −173.2, 213.2) mm. In this coordinate system the housing screw axis lies 2.36 mm to the right of the optical axis. Focus and usable field of view still need testing on the actual camera.
 
-Les trois volumes sont valides et séparés, sans recouvrement volumique. Le contrôle par rapport à un disque Ø210 de 20 mm centré sur Z = 0 est passé à 0°, 15°, 30° et 45°. Il ne couvre ni les déformations ni le mouvement de la nappe.
+All three solids are valid and have no overlapping volume. The clearance check against a Ø210 mm disc 20 mm thick and centered at Z = 0 passed at 0°, 15°, 30° and 45°. This check excludes deflection and cable motion.
 
-À titre indicatif, avec une densité supposée de 1,27 g/cm³ et des pièces pleines, B01 représente 56 g et B02 41 g. Avec une caméra estimée à 25 g, le couple statique à l’horizontale vaut environ 0,21 N·m. Si l’on ajoute 20 g de visserie et de câble vers l’extrémité, il atteint environ 0,26 N·m. Ces valeurs excluent le secteur, les frottements, les efforts dynamiques et toute marge de sécurité. Peser l’assemblage réel et tester la retenue hors tension avant usage.
+Assuming solid parts and a density of 1.27 g/cm³, B01 weighs about 56 g and B02 about 41 g. With an estimated camera mass of 25 g, static torque at the horizontal position is about 0.21 N·m. Adding 20 g of fasteners and cable near the end raises this to about 0.26 N·m. These estimates exclude the sector gear, friction, dynamic loads and any safety margin. Weigh the actual assembly and test the restraint with the power off before use.

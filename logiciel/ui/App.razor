@@ -18,6 +18,9 @@
     {
       <div class="mode"><span>Simulation accélérée</span><small>Moteurs et caméra désactivés</small></div>
     }
+    <CalibrationGuide Online="online" Simulation="@(status?.Simulation == true)"
+                      Scanning="@(Busy || sending)" NodeBusy="@((Reconstructing && node?.Kind != "calibration") || nodeSending)"
+                      NodeLabel="@NodeLabel" Changed="SetCalibration" />
   </div>
 
   @if (failed)
@@ -130,13 +133,19 @@
           }
           @if (status?.Simulation == false)
           {
+            @if (calibration.Metric)
+            {
+              <p class="metric-note">@(calibration.ReferenceMm is double mm
+                ? $"Disque requis · 00–06 = {mm.ToString("0.###").Replace('.', ',')} mm"
+                : "Vérifie le profil actif et la distance du disque dans Calibration.")</p>
+            }
             <label>
               <input type="checkbox" @bind="confirmed" disabled="@(!online || sending)" />
               <span>Le bras est retenu mécaniquement et placé à 0° (horizontal). La trajectoire est libre et je surveille le scan. Le moteur peut relâcher le bras à l’arrêt.</span>
             </label>
           }
           <button class="start" disabled="@(!CanStart)" @onclick="Start">
-            <Icon Name="play" />@(sending ? "Démarrage…" : "Lancer le scan")
+            <Icon Name="play" />@(sending ? "Démarrage…" : calibration.CameraBusy ? "Caméra occupée" : "Lancer le scan")
           </button>
         }
       </div>
@@ -150,7 +159,7 @@
         <Icon Name="chip" /> Reconstruction · @NodeLabel
       </span>
     </div>
-    @if (node is { Enabled: true } job && job.State != "idle")
+    @if (node is { Enabled: true } job && job.State != "idle" && job.Kind != "calibration")
     {
       <div class="job">
         <div class="row">
@@ -165,7 +174,7 @@
           }
           else if (job.State == "completed" && !string.IsNullOrEmpty(job.Download))
           {
-            <a href="@job.Download" download><Icon Name="download" /> Maillage PLY</a>
+            <a href="@job.Download" download><Icon Name="download" /> @MeshLabel(job.Metric || history.Any(s => s.Id == job.ScanId && s.Metric))</a>
           }
         </div>
         @if (Reconstructing)
@@ -177,6 +186,10 @@
           <small class="job-message">@job.Message</small>
         }
       </div>
+    }
+    else if (calibration.NodeBusy || (Reconstructing && node?.Kind == "calibration"))
+    {
+      <p class="node-note">Le nœud est réservé à la calibration. Suis son avancement dans le panneau Calibration.</p>
     }
     else if (node?.Enabled == true && !node.Online && online && !nodeFailed)
     {
@@ -210,14 +223,14 @@
             }
             @if (!string.IsNullOrEmpty(scan.Mesh))
             {
-              <a href="@scan.Mesh" download><Icon Name="wire" />Maillage PLY</a>
+              <a href="@scan.Mesh" download><Icon Name="wire" />@MeshLabel(scan.Metric)</a>
             }
             else if (!scan.Simulation && scan.State == "completed" && node?.Enabled == true
                      && !(node.ScanId == scan.Id && node.State == "completed"))
             {
-              <button class="rebuild" disabled="@(!online || nodeSending || Reconstructing || nodeFailed)"
+              <button class="rebuild" disabled="@(!online || nodeSending || Reconstructing || nodeFailed || calibration.NodeBusy)"
                       @onclick="() => CommandNode(scan.Id, false)">
-                <Icon Name="wire" />@(Reconstructing && node.ScanId == scan.Id ? "Demandé" : "Reconstruire")
+                <Icon Name="wire" />@(calibration.NodeBusy ? "Calibration en cours" : Reconstructing && node.ScanId == scan.Id ? "Demandé" : "Reconstruire")
               </button>
             }
           </div>

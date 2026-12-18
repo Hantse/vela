@@ -12,13 +12,24 @@ public partial class App
     DateTime lastStatus, lastHistory;
     Status? status;
     Scan[] history = [];
+    CalibrationGuide.ScanOptions calibration;
     string error = "";
 
     bool Busy => status?.State is "running" or "stopping";
     bool Tracking => status is { Total: > 0 } && !edited;
     bool HasPhoto => Tracking && status is { Simulation: false, Photo.Length: > 0 };
     bool CanStart => online && !Busy && !sending && status is not null && (status.Simulation || confirmed)
+                     && !calibration.CameraBusy && (!calibration.Metric || (!status.Simulation && calibration.ReferenceMm.HasValue))
                      && DateTime.UtcNow - lastStatus < TimeSpan.FromSeconds(6);
+    static string MeshLabel(bool metric) => metric ? "Maillage PLY · mm" : "Maillage PLY";
+
+    void SetCalibration(CalibrationGuide.ScanOptions next)
+    {
+        if (next.NodeBusy != calibration.NodeBusy) lastNode = DateTime.MinValue;
+        if (next.Metric != calibration.Metric || next.ReferenceMm != calibration.ReferenceMm ||
+            next.CameraBusy != calibration.CameraBusy) confirmed = false;
+        calibration = next;
+    }
     int Percent => (int)(100L * status!.Taken / status.Total);
     // The Pi estimates a physical scan with one second of settling per photo.
     long? EstimatedMs => online && !Busy && status?.Estimates is { } estimates
@@ -133,7 +144,7 @@ public partial class App
     async Task Start()
     {
         if (!CanStart) return;
-        var settings = new Settings(profile.Id, settleMs, true, status!.Simulation);
+        var settings = new Settings(profile.Id, settleMs, true, status!.Simulation, calibration.ReferenceMm);
         await Submit("api/scans", JsonContent.Create(settings, Api.Default.Settings));
     }
 

@@ -7,7 +7,7 @@ import {OrbitControls} from './assets/OrbitControls.js';
 export async function load(canvas, stepCanvas, thumbnails) {
   const renderer = new T.WebGLRenderer({antialias:true, alpha:true});
   const response = await fetch(new URL('./assets/scene.bin',import.meta.url));
-  if (!response.ok) throw new Error('Données 3D indisponibles');
+  if (!response.ok) throw new Error('3D data unavailable');
   const bytes = await response.arrayBuffer();
   const scene = new T.Scene();
   const camera = new T.OrthographicCamera(-1,1,1,-1,.1,3500);

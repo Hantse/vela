@@ -1,37 +1,37 @@
-﻿Groupe;Qté;Article;Dimensions ou référence;Remarque
-Commande;1;Raspberry Pi Zero 2 W;65 × 30 mm;Avec connecteur GPIO mâle soudé 2 × 20
-Commande;1;Stepper Motor HAT Waveshare original SKU 15669;65 × 56 mm avec deux DRV8825;Exclure la révision B sans nouvelle vérification
-Commande;1;Carte microSD;Raspberry Pi OS;Dimensionner pour le nombre de séries
-Commande;2;Résistance de rappel;2,2 kΩ;Vers 3,3 V sur les deux nENBL si absentes du module
-Commande;4;Entretoise isolante M2,5;Hauteur 6 mm Ø5;Pi sur fond
-Commande;4;Vis M2,5 × 7;Tête basse;Par le dessous, prise 3 mm à vérifier
-Commande;4;Vis M2,5 × 4;Tête basse;Par le dessus, prise 2,4 mm à vérifier
-Commande;4;Pied antidérapant adhésif;Hauteur au moins 4 mm;Dégager les têtes du fond
-Énergie;1;Alimentation CC régulée externe;12 V nominal selon manuel du HAT;Courant et protection à dimensionner après vérification de la carte et des moteurs
-Énergie;1;Prise de panneau avec cordon vers le HAT;Percement Ø12,6 mm et paroi 3 mm;Vérifier polarité, fusible et connectique
-Motorisation;2;Moteur pas à pas bipolaire court;NEMA 17 42,3 × 42,3 × 23 mm 1,8° 4 fils;WOOWAIR proposé 1,3 A 15,5 N·cm. Vérifier arbre Ø5 saillie 20 à 22 mm
-Motorisation;2;Cordon moteur 4 fils;Brochage à contrôler sur réception;Câbles du kit si compatibles
-Motorisation;2;Vis pointeau sans tête M3 × 5 et écrou M3;Un jeu par pignon;P02 et E02
-Plateau;2;Roulement 608ZZ;8 × 22 × 7 mm;P03
-Plateau;1;Vis M8 × 45 tête fraisée 90° et écrou frein;Tête Ø18 maxi et partie lisse au passage des roulements;P01 et P04
-Plateau;4;Vis M3 × 14 tête fraisée 90°;Moteur du plateau;Vérifier la prise de filet utile
-Plateau;4;Insert thermique M3;Pour avant-trou Ø4,1 profondeur 7 mm;Ajuster selon référence réelle
-Plateau;4;Vis M3 × 10;Tête Ø6 maxi;Fixation P03 sur S01 via trappe de service
-Élévation;2;Vis M4 × 25 six pans creux et écrous frein;Tête Ø7 hauteur 4 mm;Fixation haute E01 sur S01
-Élévation;2;Vis M4 × 55 six pans creux et écrous frein;Tête Ø7 hauteur 4 mm;Fixation basse E05 + E01 sur S01
-Élévation;4;Vis M3 × 10 six pans creux;Tête Ø5,5 hauteur 3 mm;Moteur du bras, engagement 4,7 mm à vérifier
-Élévation;2;Roulement 685ZZ;5 × 11 × 5 mm;E03
-Élévation;1;Vis ou axe fileté M5 × 50, rondelle fine de portée et écrou frein;Portée lisse Ø5 à vérifier;Rondelle en appui sur la bague intérieure uniquement
-Élévation;1;Entretoise métallique;Ø7 alésage 5,1 longueur 8 mm;RE04 entre roulements
-Élévation;1;Entretoise métallique;Ø7 alésage 5,1 longueur 2 mm;RE05 entre roue et flasque
-Élévation;1;Vis M8 × 55 avec écrou frein et deux rondelles larges;Portée lisse sur le pivot;Ajuster le frein avant tout essai
-Élévation;1;Rondelle de friction;Ø26 alésage 8,5 épaisseur 3 mm;RE06 tenue sous charge à valider
-Élévation;1;Douille métallique lisse;Ø6 alésage 4,2 longueur 12,5 mm;RE07 butée dans la lumière
-Élévation;1;Vis M4 × 35 + écrou frein;Tête Ø8 maxi;Sur la douille RE07
-Bras;2;Vis M4 × 30 à tête basse + écrous frein et rondelles;Tête ISO 7380 de hauteur maxi 2,2 mm;Tête côté flasque, écrou à l'extérieur
-Bras;2;Vis M3 × 16 + 2 écrous frein et 4 rondelles au total;Jonction B01 et B02;Passage hors conduit
-Caméra;1;Arducam IMX519 16 MP avec boîtier ABS;Enveloppe B0371;Vérifier vis photo et orientation
-Caméra;1;Vis photo 1/4-20 UNC;Longueur 8 mm sous tête;Saillie visée 3 mm
-Caméra;1;Nappe CSI Pi Zero 22 vers 15 contacts;Longueur à mesurer au ruban sur prototype, ordre de grandeur 600 mm;Vérifier sens des contacts, boucle et stabilité du signal
-Câblage;1;Lot de guides souples et retenues adhésives;Selon chemin de nappe et faisceau;Hors engrenages
-Impression;1;Lot de filament et pièces d'essai;13 STL, PETG à évaluer;Supports et retrait selon trancheur
+Group;Qty;Part;Dimensions or reference;Notes
+Control;1;Raspberry Pi Zero 2 W;65 × 30 mm;Soldered 2 × 20 male GPIO header
+Control;1;Original Waveshare Stepper Motor HAT SKU 15669;65 × 56 mm with two DRV8825 drivers;Recheck pinout and clearances before considering revision B
+Control;1;microSD card;Existing Raspberry Pi OS installation;Size storage for the number of photo sets
+Control;2;Pull-up resistor;2.2 kΩ;Connect both nENBL signals to 3.3 V through resistors if missing on the board
+Control;4;M2.5 insulating spacer;6 mm high Ø5;Pi to housing floor
+Control;4;M2.5 × 7 screw;Low profile;Insert from below and check 3 mm engagement
+Control;4;M2.5 × 4 screw;Low profile;Insert from above and check 2.4 mm engagement
+Control;4;Adhesive anti-slip foot;At least 4 mm high;Must clear bottom screw heads
+Power;1;Regulated external DC supply;Nominal 12 V per HAT manual;Size current and protection after checking board and motors
+Power;1;Panel jack and cable to HAT;Ø12.6 mm cutout in 3 mm wall;Check polarity fuse and connectors
+Drive;2;Short bipolar stepper;NEMA 17 42.3 × 42.3 × 23 mm 1.8° 4 wires;Proposed WOOWAIR 1.3 A 15.5 N·cm. Verify Ø5 shaft protruding 20 to 22 mm
+Drive;2;4-wire motor lead;Check pinout on receipt;Use supplied cables if compatible
+Drive;2;M3 × 5 grub screw and M3 nut;One set per pinion;P02 and E02
+Turntable;2;608ZZ bearing;8 × 22 × 7 mm;P03
+Turntable;1;M8 × 45 screw with 90° countersunk head and locknut;Head Ø18 max and smooth shank through bearings;P01 and P04
+Turntable;4;M3 × 14 screw with 90° countersunk head;Turntable motor;Check thread engagement
+Turntable;4;M3 heat-set insert;Ø4.1 mm pilot hole 7 mm deep;Match your inserts
+Turntable;4;M3 × 10 screw;Head Ø6 max;Fasten P03 to S01 via service port
+Elevation;2;M4 × 25 socket head screw and locknut;Head Ø7 × 4 mm high;Upper E01 to S01
+Elevation;2;M4 × 55 socket head screw and locknut;Head Ø7 × 4 mm high;Lower E05 and E01 to S01
+Elevation;4;M3 × 10 socket head screw;Head Ø5.5 × 3 mm high;Arm motor. Check 4.7 mm engagement
+Elevation;2;685ZZ bearing;5 × 11 × 5 mm;E03
+Elevation;1;M5 × 50 screw or threaded axle with thin washer and locknut;Verify smooth Ø5 bearing seat;Washer bears on inner race only
+Elevation;1;Metal spacer;Ø7 bore 5.1 length 8 mm;RE04 between bearings
+Elevation;1;Metal spacer;Ø7 bore 5.1 length 2 mm;RE05 between gear and flange
+Elevation;1;M8 × 55 screw with locknut and two wide washers;Smooth pivot seat;Adjust brake before testing
+Elevation;1;Friction washer;Ø26 bore 8.5 thickness 3 mm;RE06 verify holding force under load
+Elevation;1;Smooth metal sleeve;Ø6 bore 4.2 length 12.5 mm;RE07 stop in slot
+Elevation;1;M4 × 35 screw and locknut;Head Ø8 max;Through RE07
+Arm;2;M4 × 30 low head screw with locknut and washers;ISO 7380 head max 2.2 mm high;Head toward flange and nut on outside
+Arm;2;M3 × 16 screw with 2 locknuts and 4 washers total;Join B01 to B02;Keep cable channel clear
+Camera;1;Arducam IMX519 16 MP in ABS housing;B0371 envelope;Check camera screw and orientation
+Camera;1;1/4-20 UNC camera screw;8 mm under head;Target protrusion 3 mm
+Camera;1;Pi Zero CSI ribbon 22 to 15 contacts;Measure full path with tape on prototype. Estimated 600 mm;Check contact orientation slack loop and signal stability
+Wiring;1;Set of soft guides and adhesive cable clips;Match ribbon and wire path;Route clear of gears
+Printing;1;Filament and fit samples;13 STL files. PETG proposed;Check supports and shrinkage in slicer

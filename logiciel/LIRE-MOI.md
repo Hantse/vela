@@ -1,68 +1,76 @@
-# Vela · Acquisition sur Raspberry Pi Zero 2 W
+# Vela · Capture on Raspberry Pi Zero 2 W
 
-Le Raspberry Pi Zero 2 W héberge l’API Rust et les fichiers Blazor WebAssembly. Le téléphone ou le PC exécute l’interface dans son navigateur. Une fois lancé, le scan continue sur le Pi même si la page se ferme ou si Tailscale se déconnecte. Pour le calcul 3D, [connecte le nœud de reconstruction](../docs/Noeud.md) sur ton PC ou exporte les photos.
+The Raspberry Pi Zero 2 W hosts the Rust API and serves the Blazor WebAssembly files. The interface runs in your phone or computer browser. Once started, a scan continues on the Pi even if the page closes or Tailscale disconnects. For 3D processing, [connect a reconstruction node](../docs/Noeud.md) on your PC or export the photos.
 
-**La simulation est activée par défaut.** Le matériel visé est le Stepper Motor HAT Waveshare original à deux DRV8825. Un montage avec deux A4988 séparés a un brochage différent. Vérifie la carte avant tout essai.
+**Simulation is enabled by default.** Vela targets the original Waveshare Stepper Motor HAT with two DRV8825 drivers. Two separate A4988 boards use a different pinout. Check the board before testing.
 
-Les commandes réelles ne sont activées que dans le fichier de configuration du Pi. Aucun démarrage automatique de scan au redémarrage du service.
+Only the Pi configuration file can enable hardware control. Restarting the service never starts a scan automatically.
 
-## Choisir un profil
+## Choose a profile
 
-| Profil | Positions du bras depuis l’horizontale | Pas du plateau | Vues par tour | Photos | Durée indicative |
+| Profile | Arm positions above horizontal | Turntable step | Views per turn | Photos | Estimated time |
 | --- | --- | ---: | ---: | ---: | ---: |
 | Low | 15°, 30° | 45° | 8 | 16 | 3 min 12 s |
 | Medium | 15°, 30° | 30° | 12 | 24 | 3 min 42 s |
 | High | 10°, 20°, 30°, 40°, 45° | 15° | 24 | 120 | 12 min 44 s |
 | Very High | 5°, 10°, 15°, 20°, 25°, 30°, 35°, 40°, 45° | 5° | 72 | 648 | 49 min 41 s |
 
-- **Low** sert à régler l’éclairage, le cadrage et le mouvement. **Medium** permet un essai rapide sur une forme simple et texturée.
-- **High** est sélectionné au départ. C’est le premier profil que je testerais pour reconstruire une pièce.
-- **Very High** fournit 5,4 fois plus d’images. Il densifie les vues autour de l’objet et près de l’horizontale. Les surfaces cachées à 45° et le dessous resteront à traiter séparément. Un objet mat, texturé et bien éclairé facilite la correspondance entre vues. [Conseils de prise de vue d’Epic Games](https://dev.epicgames.com/community/learning/courses/blA/unreal-engine-realityscan-photogrammetry-basics-by-quixel/GXLq/unreal-engine-realityscan-principles-of-camera-scanning).
+- Use **Low** to adjust lighting and framing and check movement. **Medium** gives a quick trial on a simple, textured shape.
+- **High** is the default and a good starting point for reconstruction.
+- **Very High** captures 5.4 times as many images as High. It adds views around the object and near the horizontal plane. Surfaces hidden at 45° and the underside still need separate coverage. A matte, textured, evenly lit object makes matching views easier. See [Epic Games' capture tips](https://dev.epicgames.com/community/learning/courses/blA/unreal-engine-realityscan-photogrammetry-basics-by-quixel/GXLq/unreal-engine-realityscan-principles-of-camera-scanning).
 
-Chaque série commence par une photo à 0° après montée du bras. Le dernier déplacement referme le tour sans doubler la première photo. Un cliché de contrôle hors série est pris puis effacé **avant le premier mouvement**. Le délai de stabilisation par défaut est de 1 s. La progression suit les photos enregistrées. Les angles affichés sont des consignes, aucun capteur ne mesure la position.
+Each series starts with a photo at 0° after the arm rises. The last move completes the turn without repeating the first photo. **Before any movement**, the Pi takes and discards a separate test shot. The default settling time is 1 s. Progress counts saved photos. The angles are commanded positions. No sensor measures actual position.
 
-## Explorer la scène 3D
+## Calibrate the camera and set the scale
 
-Autour de l’objet, la vue 3D affiche uniquement le plateau et la caméra, à leurs positions de conception. Le plan du plateau est le plan XZ, Y pointe vers le haut et chaque carreau de la grille au sol représente 25 mm. Le plateau mesure 210 mm de diamètre et 6 mm d’épaisseur. Le centre optique décrit un arc de 245 mm de rayon autour du point situé 40 mm au-dessus du centre du plateau. La caméra B0371 est en portrait, nappe à gauche vue du dos. Le boîtier affiché occupe 35,12 × 40,12 × 14,9 mm. Le cône reprend le [champ indicatif de l’IMX519](https://docs.arducam.com/Raspberry-Pi-Camera/Native-camera/16MP-IMX519/), soit 49,5° horizontalement et 66° verticalement dans cette orientation. Les mouvements et le cône de visée représentent les consignes du Pi. La position mécanique réelle et le champ optique exact demandent une vérification sur le scanner.
+Open **Calibration** in the capture interface and follow the [calibration guide](../docs/Calibration.md). The panel links to the A4 checkerboard and removable reference disc. Print at 100% and measure an actual square. Set a fixed focus with `SCANNER_LENS_POSITION` in `/etc/scanner-pi.env` and restart the service with the arm secured and no scan in progress.
 
-| Action | Commande |
+Capture 12–24 sharp photos of the full checkerboard at different positions, distances and angles. Enter the measured square size in millimeters, then choose **Calculer sur le PC**. The panel reports how many views the node used and the RMS reprojection error in pixels. A successful profile applies to new scans with matching resolution and focus. This error does not measure dimensional accuracy. Simulation creates no calibration profile.
+
+For metric reconstruction, mount the reference disc and measure the center-to-center distance between markers 00 and 06. With an active profile, select **Utiliser le disque de référence** and enter the measured distance, between 130 and 150 mm. Keep the markers visible during every scan with that option enabled. Check the scan history for **Maillage PLY · mm** before interpreting the mesh coordinates as millimeters.
+
+## Explore the 3D scene
+
+The scene shows the platter and camera around the object at their design positions. The platter sits in the XZ plane, Y points up and each floor grid square measures 25 mm. The platter is 210 mm in diameter and 6 mm thick. The optical center follows an arc of radius 245 mm around a point 40 mm above the platter center. The B0371 camera is in portrait orientation with the ribbon cable on the left when viewed from behind. Its displayed housing measures 35.12 × 40.12 × 14.9 mm. The view cone uses the [approximate IMX519 field of view](https://docs.arducam.com/Raspberry-Pi-Camera/Native-camera/16MP-IMX519/), 49.5° horizontally and 66° vertically in this orientation. The motion and view cone represent Pi commands. Check actual positions and the exact field of view on the physical scanner.
+
+| Action | Control |
 | --- | --- |
-| Tourner autour du scanner | Glisser dans la vue Perspective |
-| Déplacer le point de vue | Clic droit et glisser, ou deux doigts |
-| Zoomer | Molette ou pincement |
-| Cadrer l’objet | Double-clic ou touche F quand la vue a le focus |
-| Revenir au cadrage initial | Bouton de recentrage ou touche Début |
-| Vues de côté, du dessus et de face | Cliquer sur X, Y, Z ou choisir dans le menu |
-| Regarder depuis le bras | Choisir **Caméra du bras** pour la vue virtuelle. Le lien **Dernière photo** ouvre le vrai JPEG pendant le scan réel. |
-| Afficher les triangles | Bouton de maillage à côté du recentrage |
-| Agrandir | Bouton en bas à droite. Le bouton d’arrêt reste disponible pendant le scan. |
+| Orbit the object | Drag in Perspective view |
+| Pan | Right-click and drag, or use two fingers |
+| Zoom | Mouse wheel or pinch |
+| Frame the object | Double-click or press F with the view focused |
+| Reset framing | Use the recenter button or press Home |
+| Side, top and front views | Click X, Y or Z or choose a view from the menu |
+| Look through the virtual arm camera | Choose **Caméra du bras**. Open **Dernière photo** for the actual JPEG during a hardware scan. |
+| Show triangle edges | Use the wireframe button next to recenter |
+| Enlarge | Use the lower-right button. The stop control remains accessible during a scan. |
 
-La scène fonctionne avec WebGL 2. Les fichiers de Three.js et le modèle 3D sont servis localement. Les manipulations de la vue ne commandent jamais les moteurs.
+The scene uses WebGL 2. Three.js and the model are served locally. Moving the view never commands the motors.
 
-## Preview après le premier tour
+## Preview after the first turn
 
-1. Coche **Preview** sous la scène. L’option peut être activée avant le lancement, en cours de scan ou après le premier tour du scan affiché. Le navigateur mémorise ce choix.
-2. Le cylindre de départ reste visible pendant le premier tour. À la fin du dernier déplacement, le navigateur traite les silhouettes du premier tour en arrière-plan. Le Pi peut poursuivre la prise de vues. En simulation, les silhouettes de démonstration génèrent un maillage signalé comme simulé.
-3. En mode réel, le navigateur télécharge une image à la fois sur le Pi. Il utilise 8 vues en Low, 12 en Medium, 24 en High et une vue sur trois en Very High, soit 24 sur 72. Pour le calcul, il réduit les images et redresse les miniatures paysage d’un quart de tour horaire. Les JPEG exportés conservent l’orientation brute de la caméra. Vérifie le sens de l’image avec un objet asymétrique avant de lancer une série. Une connexion lente peut retarder l’apparition du maillage.
-4. Si les contours concordent, le premier maillage remplace le cylindre. Décoche **Preview** pour revoir le cylindre. Le calcul s’arrête quand la page est fermée et peut être relancé en la rouvrant sur le même scan. L’aperçu reste en mémoire dans le navigateur. Le ZIP contient toujours les captures et les positions.
+1. Check **Preview** below the scene before starting, during capture or after the first turn of the displayed scan. The browser remembers the setting.
+2. The starting cylinder stays visible during the first turn. After the last move of that turn, the browser processes the first set of silhouettes in the background. The Pi can continue capturing. In simulation, sample silhouettes produce a clearly labeled simulated mesh.
+3. In hardware mode, the browser downloads one image at a time from the Pi. It uses 8 views for Low, 12 for Medium, 24 for High and every third view for Very High, or 24 of 72. For processing, it downsamples the images and rotates landscape thumbnails 90° clockwise. Exported JPEGs keep the camera's original orientation. Check the direction with an asymmetric object before starting a series. A slow connection can delay the preview.
+4. If the outlines agree, the initial mesh replaces the cylinder. Clear **Preview** to restore the cylinder. Closing the page stops the calculation. Reopen the same scan to run it again. The preview stays in browser memory. The ZIP always contains the captures and positions.
 
-**Pour de bons contours**, centre l’objet et garde-le entier dans le cadre. Utilise un fond et un plateau mats, unis et bien contrastés avec l’objet. Laisse les bords de l’image libres et évite les ombres marquées. En cas d’échec, le cylindre reste visible avec un message. Décoche puis recoche pour réessayer après une coupure réseau.
+**For clean outlines**, center the entire object in the frame. Use a uniform matte background and platter that contrast with the object. Leave clear margins and avoid strong shadows. If processing fails, the cylinder remains visible with a message. After a network interruption, turn Preview off and back on to retry.
 
-**Limites** — le calcul estime le volume commun aux silhouettes en projection parallèle. L’aperçu est remis à une taille pratique pour l’affichage. Il ne permet pas de prendre des cotes et ne restitue pas fidèlement les creux cachés, le dessous ou la texture. Pour une reconstruction détaillée, conserve les photos et traite-les sur PC.
+**Limitations.** The preview estimates the common volume of silhouettes using parallel projection, then scales it to fit the display. It cannot provide measurements or accurately recover hidden recesses, the underside or texture. Keep the original photos and process them on a PC for a detailed reconstruction.
 
-## Comment lire les durées
+## Read the time estimates
 
-L’estimation avant lancement correspond au temps de prise de vue sur le Pi. Elle varie immédiatement avec le profil et la stabilisation. Les valeurs du tableau supposent 1 s de stabilisation, 2,5 s par photo y compris le démarrage de la caméra, un cliché de contrôle, 3 ms par micro-pas et 260 ms par déplacement. Ce sont des valeurs de départ, à confirmer sur ta machine. Par exemple, ajouter 0,5 s de stabilisation ajoute 1 minute à High et 5 min 24 s à Very High.
+The initial estimate covers capture time on the Pi. It changes immediately with the profile and settling delay. The table assumes 1 s of settling, 2.5 s per photo including camera startup, one test shot, 3 ms per microstep and 260 ms per move. Verify these initial values on your scanner. Adding 0.5 s of settling adds 1 minute to High and 5 min 24 s to Very High.
 
-Pendant le scan, la page indique le temps écoulé et une estimation du temps restant. Le Pi tient compte des vues, des déplacements et des pauses qui restent, et réévalue le temps de prise de vue et la vitesse des moteurs en cours de route. Il garde ces mesures pour les scans suivants dans un fichier par résolution. Une simulation accélérée a son propre décompte et ne modifie pas les estimations de la machine. Le temps affiché exclut le téléchargement et la reconstruction sur PC.
+During a scan, the page shows elapsed time and estimated time remaining. The Pi accounts for pending photos, moves and pauses, and updates its capture and motor timing estimates as it runs. It saves these measurements in a separate file for each resolution. Accelerated simulation uses its own timer and leaves the hardware estimates unchanged. The displayed time excludes downloading and reconstruction on the PC.
 
-## Compiler depuis les sources
+## Build from source
 
-Ce dossier contient les sources Rust, Blazor et les ressources de la vue. Les exécutables et les archives d’installation sont à produire localement. Les commandes ci-dessous partent de ce dossier. Utilise Rust stable récent avec Cargo et le SDK .NET 10 sur le PC.
+This folder contains the Rust and Blazor sources and 3D assets. Build the executables and installation archives locally using a recent stable Rust toolchain with Cargo and the .NET 10 SDK. Run the commands from this folder on the build PC.
 
-### Essai sous Windows
+### Test on Windows
 
-Dans PowerShell, exécute ces commandes et ouvre [Vela local](http://127.0.0.1:8787/). Arrête le serveur avec Ctrl+C. La simulation enregistre uniquement les positions et le manifeste dans `scans`.
+Run these commands in PowerShell, then open [Vela locally](http://127.0.0.1:8787/). Press Ctrl+C to stop the server. Simulation saves only positions and the manifest in `scans`.
 
 ```powershell
 cargo test --locked
@@ -72,33 +80,33 @@ $env:SCANNER_REAL = "0"
 cargo run --locked -- serve
 ```
 
-### Vue 3D reproductible
+### Reproduce the 3D view
 
-Le script `generate_scene.py` construit le plateau et la caméra avec des formes géométriques simples. Aucun fichier de CAO externe n’est nécessaire. Depuis Python 3, exécute `python generate_scene.py` pour reconstruire `ui/wwwroot/scanner.bin` ou ajoute `--check` pour le vérifier. Ce modèle est réservé à l’affichage. Avec Node.js 22, la commande `node --experimental-default-type=module test-scene.mjs` contrôle les dimensions, cinq positions et la création du maillage simulé après un tour Low. Three.js et OrbitControls sont fournis avec leur [licence MIT](ui/wwwroot/vendor/three-LICENSE.txt).
+The `generate_scene.py` script builds the platter and camera from simple shapes without external CAD files. Use Python 3 to run `python generate_scene.py` and rebuild `ui/wwwroot/scanner.bin`, or add `--check` to validate it. This model is for display only. With Node.js 22, run `node --experimental-default-type=module test-scene.mjs` to check dimensions, five poses and simulated mesh generation after one Low turn. Three.js and OrbitControls include their [MIT license](ui/wwwroot/vendor/three-LICENSE.txt).
 
-### Kit pour le Pi depuis Linux
+### Build the Pi kit on Linux
 
-Sur le Pi, relève le résultat de `dpkg --print-architecture`. Sur un PC Debian ou Ubuntu, installe Python 3, le SDK .NET 10 et Rust avec rustup. Choisis la ligne correspondant à l’architecture du Pi.
+On the Pi, run `dpkg --print-architecture`. On a Debian or Ubuntu PC, install Python 3, the .NET 10 SDK and Rust with rustup. Choose the row for the Pi's operating system architecture.
 
-| Architecture | Compilateur système | Cible Rust | Construction |
+| Architecture | System compiler | Rust target | Build |
 | --- | --- | --- | --- |
 | arm64 | `sudo apt install gcc-aarch64-linux-gnu` | `rustup target add aarch64-unknown-linux-gnu` | `sh build-kit.sh arm64` |
 | armhf | `sudo apt install gcc-arm-linux-gnueabihf` | `rustup target add armv7-unknown-linux-gnueabihf` | `sh build-kit.sh armhf` |
 
-Le script vérifie la scène, exécute les tests Rust, compile le binaire pour le Pi et publie le site Blazor. Il regroupe ces fichiers et le service systemd dans une archive par architecture. Les commandes ci-dessous utilisent `arm64`. Pour un Pi sous OS 32 bits, remplace `arm64` par `armhf` dans le nom de l’archive.
+The script checks the scene, runs the Rust tests, compiles the Pi executable and publishes the Blazor site. It packages these files and the systemd service in an archive for the chosen architecture. The commands below use `arm64`. For a 32-bit OS, replace `arm64` with `armhf` in the archive name.
 
-## Installer sur le Pi
+## Install on the Pi
 
-Utilise Raspberry Pi OS Bookworm ou plus récent avec SSH actif. Si tu as déjà installé une autre version de scanner-pi, sauvegarde ses fichiers avant de remplacer le site et le programme. L’installateur conserve les captures et la configuration existante. Mets `SCANNER_REAL=0` dans `/etc/scanner-pi.env` et arrête le service hors scan avant une mise à jour.
+Use Raspberry Pi OS Bookworm or later with SSH enabled. If a previous version of scanner-pi is installed, back up its files before replacing the site and program. The installer preserves captures and configuration. Before upgrading, set `SCANNER_REAL=0` in `/etc/scanner-pi.env` and stop the service with no scan in progress.
 
-1. Installe Tailscale sur le Pi, connecte-le à ton réseau privé et relève son nom. Depuis le PC de compilation, remplace `utilisateur@nom-du-pi` par ton compte SSH et le nom du Pi.
+1. Install Tailscale on the Pi, connect it to your private network and note its name. From the build PC, replace `utilisateur@nom-du-pi` with your SSH username and the Pi's hostname.
 
     ```sh
     scp scanner-pi-arm64.tar.gz utilisateur@nom-du-pi:~/
     ssh utilisateur@nom-du-pi
     ```
 
-2. Sur le Pi, extrais le kit dans un dossier neuf puis installe le service.
+2. On the Pi, extract the kit to a fresh folder and install the service.
 
     ```sh
     cd "$(mktemp -d)"
@@ -109,56 +117,56 @@ Utilise Raspberry Pi OS Bookworm ou plus récent avec SSH actif. Si tu as déjà
     curl -fsS http://127.0.0.1:8787/api/status
     ```
 
-    Vérifie que le service est actif et que `simulation` vaut `true`. Il écoute uniquement sur `127.0.0.1:8787`.
+    Check that the service is active and `simulation` is `true`. The server listens only on `127.0.0.1:8787`.
 
-3. Vérifie que l’adresse HTTPS de Tailscale Serve sur le Pi est libre.
+3. Check that the Pi's Tailscale Serve HTTPS address is available.
 
     ```sh
     sudo tailscale serve status
     ```
 
-    Si le port HTTPS 443 sert déjà un autre site, conserve sa configuration et utilise un port HTTPS disponible avec l’option `--https=8443`. Sinon lance la commande suivante.
+    If HTTPS port 443 already serves another site, keep its configuration and choose an available HTTPS port with an option such as `--https=8443`. Otherwise run the following command.
 
     ```sh
     sudo tailscale serve --bg http://127.0.0.1:8787
     sudo tailscale serve status
     ```
 
-    Suis le lien d’activation HTTPS si Tailscale le demande. Ouvre l’adresse `https://…ts.net` indiquée depuis un appareil autorisé. Le site et l’API partagent la même adresse. [Documentation Tailscale Serve](https://tailscale.com/docs/reference/tailscale-cli/serve).
+    Follow the HTTPS activation link if Tailscale prompts you. Open the reported `https://…ts.net` address from an authorized device. The site and API share this address. See [Tailscale Serve documentation](https://tailscale.com/docs/reference/tailscale-cli/serve).
 
-    **Accès aux moteurs et aux photos** — l’application s’appuie sur le contrôle d’accès de Tailscale. Elle n’a pas de mot de passe supplémentaire. Restreins l’accès HTTPS du Pi aux personnes autorisées avant de passer au réel. Évite Funnel et toute redirection Internet. Reste devant la machine pendant les mouvements.
+    **Access to motors and photos.** The app relies on Tailscale access control and has no additional password. Restrict HTTPS access to the Pi to authorized users before enabling hardware mode. Avoid Funnel and public internet forwarding. Stay with the scanner during movement.
 
-4. Lance un Low en simulation. Contrôle les deux séries et le fichier ZIP dans l’historique. Lance ensuite un High et teste l’arrêt. Fermer le navigateur ne fait pas office d’arrêt.
+4. Run Low in simulation. Check both series and the ZIP in the history. Then run High and test the stop control. Closing the browser does not stop the scanner.
 
-## Passer au matériel
+## Enable the hardware
 
-**Prévois une retenue mécanique indépendante du moteur.** Les deux axes sont désactivés à la fin, à l’arrêt ou en cas d’erreur. Le bras peut retomber. Il n’y a ni référencement automatique ni détection de collision. Conserve une coupure physique de l’alimentation moteur à portée de main. Un bouton web dépend du réseau. Coupe les alimentations avant de câbler, de brancher un moteur ou de changer les interrupteurs.
+**Provide a mechanical restraint independent of the motor.** Both axes are disabled at completion, on stop or after an error. The arm can drop. There is no automatic homing or collision detection. Keep a physical motor power cutoff within reach. The web stop button depends on the network. Disconnect power before wiring, connecting a motor or changing switches.
 
-### Configuration du HAT
+### Configure the HAT
 
-Le [schéma Waveshare](https://files.waveshare.com/upload/4/4c/Stepper_Motor_HAT_Schematic.pdf) donne les numéros BCM du connecteur GPIO. Les valeurs entre parenthèses sont les numéros physiques sur le connecteur 40 broches.
+The [Waveshare schematic](https://files.waveshare.com/upload/4/4c/Stepper_Motor_HAT_Schematic.pdf) uses BCM numbers for the GPIO header. Numbers in parentheses below are physical pins on the 40-pin header.
 
-| Sortie | STEP | DIR | nENBL | MODE0 | MODE1 | MODE2 |
+| Output | STEP | DIR | nENBL | MODE0 | MODE1 | MODE2 |
 | --- | --- | --- | --- | --- | --- | --- |
-| M1 • plateau | 19 (35) | 13 (33) | 12 (32) | D0 ON | D1 ON | D2 OFF |
-| M2 • bras | 18 (12) | 24 (18) | 4 (7) | D3 ON | D4 ON | D5 OFF |
+| M1 • platter | 19 (35) | 13 (33) | 12 (32) | D0 ON | D1 ON | D2 OFF |
+| M2 • arm | 18 (12) | 24 (18) | 4 (7) | D3 ON | D4 ON | D5 OFF |
 
-- Règle les interrupteurs dans l’ordre des **étiquettes D0 à D5**. Sur ce schéma, ON ferme le contact vers la masse et vaut 0. OFF vaut 1. Pour chaque axe, MODE0, MODE1, MODE2 valent donc 0, 0, 1 pour le 1/16. Le programme ne pilote et ne lit aucune ligne MODE. Contrôle le déplacement réel avant de monter les pignons.
-- Le [DRV8825](https://www.ti.com/lit/ds/symlink/drv8825.pdf) active ses sorties à nENBL bas. Son rappel interne tire cette entrée vers le bas. Sur chaque ligne nENBL, prévois une résistance externe de 2,2 kΩ vers le 3,3 V du Pi pour que les deux moteurs restent désactivés lorsque les GPIO sont libres. Vérifie ces niveaux à la mise sous tension et à l’arrêt du service, moteurs débranchés. N’applique jamais 5 V à une entrée du Pi. Vérifie aussi qu’aucune fonction concurrente, notamment 1-Wire sur BCM 4, ne réserve ces broches.
-- Identifie les deux enroulements de chaque moteur avant de les associer aux sorties A et B de son canal. Contrôle la limite de courant de chaque canal en suivant le [manuel du HAT, pages 15 à 17](https://files.waveshare.com/upload/b/b2/Stepper_Motor_HAT_User_Manual_EN.pdf). La relation entre VREF et le courant dépend des résistances de mesure montées sur ta révision.
+- Follow the **D0–D5 labels** when setting the switches. On this schematic ON closes the contact to ground and gives logic 0. OFF gives logic 1. For 1/16 microstepping, MODE0, MODE1 and MODE2 are 0, 0 and 1 on each axis. The software neither controls nor reads MODE lines. Check actual travel before installing the pinions.
+- The [DRV8825](https://www.ti.com/lit/ds/symlink/drv8825.pdf) enables its outputs when nENBL is low. Its internal pull-down biases this input low. Provide an external 2.2 kΩ pull-up from each nENBL line to the Pi's 3.3 V rail so both motors remain disabled when the GPIOs are released. With the motors disconnected, verify these levels at power-up and service shutdown. Never apply 5 V to a Pi input. Check that no other function, particularly 1-Wire on BCM 4, reserves these pins.
+- Identify both windings of each motor before connecting them to the channel's A and B outputs. Check each channel's current limit following the [HAT manual, pages 15–17](https://files.waveshare.com/upload/b/b2/Stepper_Motor_HAT_User_Manual_EN.pdf). The relationship between VREF and current depends on the sense resistors fitted to your board revision.
 
-### Essais progressifs
+### Test in stages
 
-1. Vérifie l’[Arducam IMX519](https://docs.arducam.com/Raspberry-Pi-Camera/Native-camera/16MP-IMX519/) avec le compte du service, hors scan. Si besoin, installe d’abord `rpicam-apps` et suis les instructions du fabricant adaptées à la version du système. La caméra doit être reconnue et produire une photo nette.
+1. Check the [Arducam IMX519](https://docs.arducam.com/Raspberry-Pi-Camera/Native-camera/16MP-IMX519/) using the service account while no scan is running. Install `rpicam-apps` first if needed and follow the manufacturer's instructions for your OS version. Check that the camera is recognized and produces a sharp photo.
 
     ```sh
     sudo -u scanner-pi rpicam-still --list-cameras
     sudo -u scanner-pi rpicam-still -n -t 1500 --width 2328 --height 1748 -q 94 -o /var/lib/scanner-pi/controle.jpg
     ```
 
-    Les réglages de départ produisent des JPEG de 2 328 × 1 748 pixels. Pour essayer les 16 Mpx, refais le test avec `--width 4656 --height 3496` puis règle `SCANNER_FULL_RES=1` si la capture réussit de manière répétée. Surveille la mémoire, la netteté, le temps et la place disponible. [Options de rpicam-still](https://www.raspberrypi.com/documentation/accessories/camera-software.html).
+    The default settings produce 2328 × 1748 pixel JPEGs. To try 16 MP, repeat with `--width 4656 --height 3496` and set `SCANNER_FULL_RES=1` after repeated successful captures. Monitor memory, sharpness, capture time and available storage. See [rpicam-still options](https://www.raspberrypi.com/documentation/accessories/camera-software.html).
 
-2. Avant les essais moteurs, termine le scan éventuel, soutiens le bras, puis arrête le service.
+2. Finish any scan, support the arm and stop the service before testing the motors.
 
     ```sh
     sudo systemctl stop scanner-pi
@@ -167,42 +175,43 @@ Le [schéma Waveshare](https://files.waveshare.com/upload/4/4c/Stepper_Motor_HAT
     ./scanner-pi bras --monte
     ```
 
-    Sans `--tester`, la commande n’accède à aucun GPIO. Pour un essai réel du moteur **sans pignon**, après vérification de la limite de courant et du câblage, exécute `sudo -u scanner-pi ./scanner-pi plateau --tester` ou l’équivalent avec `bras`. Le programme attend la saisie de `OUI` avant un mouvement unique de 45° à l’arbre. Coupe les alimentations avant toute modification du câblage.
+    Without `--tester`, the command does not access any GPIO. For a live test of a motor **with its pinion removed**, run `sudo -u scanner-pi ./scanner-pi plateau --tester` or the equivalent command with `bras`. The program waits for you to type `OUI` before rotating the motor shaft 45° once. Disconnect power before changing the wiring.
 
-3. Avec les réducteurs montés, plateau à vide et bras sécurisé sans caméra, contrôle le sens et l’amplitude d’un seul petit déplacement à la fois.
+3. With the reductions assembled, the platter empty and the arm secured without the camera, check the direction and distance of each move separately.
 
     ```sh
     sudo -u scanner-pi ./scanner-pi plateau --monte --tester
     sudo -u scanner-pi ./scanner-pi bras --monte --tester
     ```
 
-    Le plateau doit tourner de 15° et le bras monter de 1°. L’option `--inverse` inverse un essai. Si elle est nécessaire, reporte ce choix avec `SCANNER_REVERSE_BRAS=1` ou `SCANNER_REVERSE_PLATEAU=1` dans le fichier de configuration. Le test en ligne de commande utilise ses propres options.
+    The platter should rotate 15° and the arm should rise 1°. Use `--inverse` to reverse a test. If needed, set `SCANNER_REVERSE_BRAS=1` or `SCANNER_REVERSE_PLATEAU=1` in the configuration file. The command-line test uses its own options.
 
-4. Vérifie à la main, alimentation moteur coupée, que la trajectoire, la nappe et la retenue permettent tout le mouvement du profil choisi. Remonte la caméra et place le bras horizontal à 0°. Règle `SCANNER_REAL=1` uniquement après ces contrôles.
+4. With motor power disconnected, check the travel path, ribbon cable and restraint by hand across the entire profile. Refit the camera and set the arm horizontal at 0°. Only then set `SCANNER_REAL=1`.
 
     ```sh
     sudo nano /etc/scanner-pi.env
     sudo systemctl start scanner-pi
     ```
 
-    Après toute autre modification du fichier, sécurise le bras et utilise `sudo systemctl restart scanner-pi` hors scan. Reviens à `SCANNER_REAL=0` pour retrouver la simulation.
+    After further changes, secure the arm and run `sudo systemctl restart scanner-pi` with no scan running. Restore `SCANNER_REAL=0` to return to simulation.
 
-5. Commence en Low. Avant **chaque** nouveau scan, remets manuellement le bras horizontal à 0° en sécurité. Il ne redescend pas automatiquement. Si le bras s’affaisse, si les moteurs sautent des pas ou si le mécanisme force, arrête les essais et corrige le problème avant de continuer.
+5. Start with Low. Before **every** new scan, safely return the arm to horizontal at 0° by hand. It does not lower automatically. If the arm sags, a motor misses steps or the mechanism binds, stop testing and correct the problem before continuing.
 
-## Reconstruire depuis l’historique
+## Reconstruct from the scan history
 
-Une fois le [nœud du PC configuré](../docs/Noeud.md), vérifie son état dans l’historique, puis choisis **Reconstruire** sur une série réelle terminée. Le PC télécharge les images, lance COLMAP et renvoie le modèle au Pi. La page affiche la progression et permet de demander l’annulation ou de récupérer le fichier PLY. Un scan simulé ne génère pas les JPEG nécessaires.
+After [configuring the PC node](../docs/Noeud.md), check its status in the history and choose **Reconstruire** on a completed hardware scan. The PC downloads the photos, runs COLMAP and returns the model to the Pi. The page shows progress and lets you request cancellation or download the PLY file. A simulated scan does not produce the required JPEGs.
 
-## Récupérer les données
+## Retrieve the data
 
-Depuis l’historique, télécharge le ZIP sur ton PC. Chaque série réelle contient ses JPEG numérotés et l’archive inclut `manifest.json` et `positions.csv`. Les positions sont celles du plateau et du bras commandés. En cas d’interruption, les vues déjà enregistrées restent récupérables. Le service ne reprend pas un mouvement interrompu. Les données restent dans `/var/lib/scanner-pi/scan-…` jusqu’à leur suppression manuelle sur le Pi.
+Download the ZIP to your PC from the scan history. Each hardware scan includes numbered JPEGs. The archive includes `manifest.json`, `positions.csv` and, for calibrated scans, `calibration.json`. Positions record the commands sent to the platter and arm. If a scan is interrupted, you can still retrieve the saved photos. The service does not resume interrupted motion. Data stays in `/var/lib/scanner-pi/scan-…` until manually removed from the Pi.
 
-L’export ZIP se fait en flux, sans dupliquer les images sur la carte SD. Le contrôle initial demande 3 Mio par vue en résolution standard ou 12 Mio à pleine résolution, plus 128 Mio de réserve. Ce budget est une estimation. Vérifie l’espace avec `df -h /var/lib/scanner-pi`. Le journal se consulte avec `sudo journalctl -u scanner-pi -n 60 --no-pager`.
+ZIP export streams the files without duplicating photos on the SD card. The initial storage check reserves 3 MiB per standard-resolution image or 12 MiB at full resolution, plus 128 MiB of headroom. Verify these estimates on your scanner. Check free space with `df -h /var/lib/scanner-pi` and logs with `sudo journalctl -u scanner-pi -n 60 --no-pager`.
 
-Pour mettre à jour le programme, termine tout scan, sécurise le bras, arrête le service puis installe le nouveau kit depuis un dossier fraîchement extrait. L’installateur conserve le fichier de configuration existant et les captures.
+To upgrade the program, finish the scan, secure the arm, stop the service and install the new kit from a freshly extracted directory. The installer retains existing configuration and captures.
 
-## Repères techniques
+## Technical reference
 
-- DRV8825 au 1/16, moteurs de 200 pas par tour, réduction de 6:1 sur le plateau et de 18:1 sur le bras. La commande réelle vérifie le modèle de Pi et le contrôleur GPIO avant de demander les six lignes.
-- Plateau de 19 200 impulsions par tour et bras de 160 impulsions par degré. À 5°, les déplacements alternent selon la séquence 267, 266, 267. L’arrondi des positions absolues évite une dérive cumulative. Le jeu mécanique et les pas perdus restent à contrôler sur le montage réel.
-- L’API accepte `GET /api/status`, `GET /api/scans`, `POST /api/scans` et `POST /api/stop`. Les commandes requièrent l’en-tête `X-Scanner: 1`. Le lancement reçoit un JSON comme `{"profile":"high","settleMs":1000,"confirmed":true,"simulation":true}`. Le mode doit correspondre à la configuration du serveur. Aucun angle libre n’est accepté.
+- DRV8825 at 1/16 microstepping, 200 full steps per motor revolution, 6:1 platter reduction and 18:1 arm reduction. Hardware control checks the Pi model and GPIO controller before requesting the six lines.
+- The platter uses 19,200 pulses per turn and the arm uses 160 pulses per degree. For 5° moves, platter steps follow a 267, 266, 267 pulse sequence. Rounding absolute target positions prevents cumulative drift. Check mechanical backlash and missed steps on the hardware.
+- The API accepts `GET /api/status`, `GET /api/scans`, `POST /api/scans` and `POST /api/stop`. Commands require the `X-Scanner: 1` header. An example start request is `{"profile":"high","settleMs":1000,"confirmed":true,"simulation":true}`. The mode must match the server configuration. Arbitrary angles are rejected.
+- Read `GET /api/calibration` for the current series and active profile. POST commands use `/api/calibration/capture`, `/api/calibration/solve`, `/api/calibration/reset` and `/api/calibration/disable`. The solve request takes `squareMm`. Only send `referenceMm` with the scan start request when using the measured reference disc and a compatible active profile.

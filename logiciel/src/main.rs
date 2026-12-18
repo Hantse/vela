@@ -1,5 +1,6 @@
 mod archive;
 mod bench;
+mod calibration;
 mod camera;
 mod motion;
 mod profile;
@@ -190,11 +191,16 @@ async fn serve(stop: Arc<AtomicBool>, shutdown: Arc<AtomicBool>) -> Result<(), S
     let config = Config {
         data,
         real,
+        focus: match env::var("SCANNER_LENS_POSITION") {
+            Ok(value) => Some(camera::parse_focus(&value)?),
+            Err(env::VarError::NotPresent) => None,
+            _ => return Err("SCANNER_LENS_POSITION invalide.".into()),
+        },
         full_res: flag("SCANNER_FULL_RES")?,
         reverse_arm: flag("SCANNER_REVERSE_BRAS")?,
         reverse_table: flag("SCANNER_REVERSE_PLATEAU")?,
     };
-    let scanner = Arc::new(Scanner::new(config, shutdown.clone(), stop));
+    let scanner = Arc::new(Scanner::new(config, shutdown.clone(), stop)?);
     let api = Router::new()
         .merge(reconstruction::routes()?)
         .route("/status", get(status))

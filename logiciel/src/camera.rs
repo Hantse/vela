@@ -29,18 +29,84 @@ pub fn wait(ms: u64, stop: &AtomicBool) -> Result<(), String> {
     }
 }
 
-fn verify(path: &Path) -> std::io::Result<()> {
+pub fn parse_focus(value: &str) -> Result<f64, String> {
+    value
+        .parse::<f64>()
+        .ok()
+        .filter(|n| (0.0..=32.0).contains(n))
+        .ok_or_else(|| "SCANNER_LENS_POSITION attend une valeur de 0 à 32.".into())
+}
+
+pub fn resolution(full_res: bool) -> (u32, u32) {
+    if full_res { (4656, 3496) } else { (2328, 1748) }
+}
+
+// Ignorer les segments EXIF (dont la vignette) et lire les dimensions du cadre JPEG.
+fn frame_size(file: &mut File) -> std::io::Result<(u32, u32)> {
+    file.seek(SeekFrom::Start(2))?;
+    while file.stream_position()? < 1024 * 1024 {
+        let mut marker = [0; 4];
+        file.read_exact(&mut marker)?;
+        let len = u16::from_be_bytes([marker[2], marker[3]]);
+        if marker[0] != 0xff || len < 2 || matches!(marker[1], 0xda | 0xd9) {
+            break;
+        }
+        if matches!(marker[1], 0xc0..=0xc3) && len >= 8 {
+            let mut size = [0; 5];
+            file.read_exact(&mut size)?;
+            return Ok((
+                u16::from_be_bytes([size[3], size[4]]) as u32,
+                u16::from_be_bytes([size[1], size[2]]) as u32,
+            ));
+        }
+        file.seek(SeekFrom::Current(i64::from(len) - 2))?;
+    }
+    Err(std::io::Error::other("Taille JPEG introuvable"))
+}
+
+fn verify(path: &Path, required: Option<(u32, u32)>) -> std::io::Result<()> {
     let mut file = File::open(path)?;
     let mut start = [0; 2];
     let mut end = [0; 2];
     file.read_exact(&mut start)?;
     file.seek(SeekFrom::End(-2))?;
     file.read_exact(&mut end)?;
-    if start == [0xff, 0xd8] && end == [0xff, 0xd9] && file.metadata()?.len() > 1024 {
-        Ok(())
-    } else {
-        Err(std::io::Error::other("JPEG incomplet"))
+    if start != [0xff, 0xd8] || end != [0xff, 0xd9] || file.metadata()?.len() <= 1024 {
+        return Err(std::io::Error::other("JPEG incomplet"));
     }
+    if let Some(size) = required {
+        if frame_size(&mut file)? != size {
+            return Err(std::io::Error::other("Résolution de la photo incorrecte"));
+        }
+    }
+    Ok(())
+}
+
+fn camera_command(full_res: bool, focus: Option<f64>) -> Command {
+    let (width, height) = resolution(full_res);
+    let mut cmd = Command::new("rpicam-still");
+    cmd.env_remove("VELA_NODE_TOKEN").args([
+        "--nopreview",
+        "--timeout",
+        "1500",
+        "--width",
+        &width.to_string(),
+        "--height",
+        &height.to_string(),
+        "--quality",
+        "94",
+        "--encoding",
+        "jpg",
+    ]);
+    if let Some(position) = focus {
+        cmd.args([
+            "--autofocus-mode",
+            "manual",
+            "--lens-position",
+            &position.to_string(),
+        ]);
+    }
+    cmd
 }
 
 // Le premier appel est un cliché de contrôle hors série, avant toute impulsion.
@@ -48,26 +114,13 @@ pub fn capture(
     dir: &Path,
     name: Option<&str>,
     full_res: bool,
+    focus: Option<f64>,
     stop: &AtomicBool,
 ) -> Result<(), String> {
     check(stop)?;
     let part = dir.join(".capture.jpg");
-    let mut child = Command::new("rpicam-still")
-        .env_remove("VELA_NODE_TOKEN")
-        .args([
-            "--nopreview",
-            "--timeout",
-            "1500",
-            "--width",
-            if full_res { "4656" } else { "2328" },
-            "--height",
-            if full_res { "3496" } else { "1748" },
-            "--quality",
-            "94",
-            "--encoding",
-            "jpg",
-            "--output",
-        ])
+    let mut child = camera_command(full_res, focus)
+        .arg("--output")
         .arg(&part)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -77,7 +130,8 @@ pub fn capture(
     let result = loop {
         match child.try_wait() {
             Ok(Some(s)) if s.success() => {
-                break verify(&part).map_err(|e| format!("Photo absente ou incomplète ({e})."));
+                break verify(&part, focus.map(|_| resolution(full_res)))
+                    .map_err(|e| format!("Photo absente ou incomplète ({e})."));
             }
             Ok(Some(s)) => {
                 break Err(format!(
@@ -109,4 +163,46 @@ pub fn capture(
         let _ = fs::remove_file(part);
     }
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn same_manual_focus_and_resolution_for_each_capture() {
+        for value in ["NaN", "inf", "-0.1", "32.1", "4,0", ""] {
+            assert!(parse_focus(value).is_err());
+        }
+        let manual = camera_command(true, Some(parse_focus("4.25").unwrap()));
+        let args: Vec<_> = manual.get_args().map(|s| s.to_str().unwrap()).collect();
+        assert!(
+            args.windows(4)
+                .any(|s| s == ["--autofocus-mode", "manual", "--lens-position", "4.25"])
+        );
+        assert!(
+            args.windows(4)
+                .any(|s| s == ["--width", "4656", "--height", "3496"])
+        );
+        assert!(
+            !camera_command(false, None)
+                .get_args()
+                .any(|v| v == "--lens-position")
+        );
+    }
+
+    #[test]
+    fn jpeg_dimensions_must_match_the_profile() {
+        let path = std::env::temp_dir().join(format!("vela-size-{}.jpg", std::process::id()));
+        // Une vignette EXIF factice précède la trame principale.
+        let mut data = vec![
+            0xff, 0xd8, 0xff, 0xe1, 0, 6, 0xff, 0xc0, 0, 5, 0xff, 0xc0, 0, 11, 8, 6, 212, 9, 24,
+        ];
+        data.resize(1152, 0);
+        data.extend([0xff, 0xd9]);
+        fs::write(&path, data).unwrap();
+        assert!(verify(&path, Some(resolution(false))).is_ok());
+        assert!(verify(&path, Some(resolution(true))).is_err());
+        fs::remove_file(path).unwrap();
+    }
 }

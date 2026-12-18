@@ -1,13 +1,13 @@
 <!doctype html>
 <!-- SPDX-License-Identifier: GPL-3.0-only
-Géométrie Vela : CERN-OHL-S-2.0
+Vela geometry CERN-OHL-S-2.0
 Three.js, OrbitControls
 @@LICENSE@@
 -->
-<html lang="fr">
+<html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Vela · Visite 3D</title>
+<title>Vela · 3D tour</title>
 <style>
 *{box-sizing:border-box}body{margin:0;color:#273238;background:#e8e9e6;font:15px/1.5 "Segoe UI",sans-serif}
 button,input{font:inherit;cursor:pointer;accent-color:#e47b45}button{border:0;border-radius:0;color:inherit;background:transparent}
@@ -47,29 +47,29 @@ h1{font-size:21px}.row{margin-top:11px;font-size:13px}footer{left:10px;bottom:6p
 </style>
 <header>
 @@LOGO@@
-<nav aria-label="Vue mécanique">
-<button aria-pressed="true"><b>01</b>Assemblage</button>
-<button aria-pressed="false"><b>02</b>Engrenages</button>
-<button aria-pressed="false"><b>03</b>Sous le plateau</button>
+<nav aria-label="Mechanical views">
+<button aria-pressed="true"><b>01</b>Assembly</button>
+<button aria-pressed="false"><b>02</b>Gears</button>
+<button aria-pressed="false"><b>03</b>Under the deck</button>
 </nav></header>
 <main>
 <div id="stage">
-<canvas aria-label="Maquette 3D interactive du scanner"></canvas>
-<small id="badge">Vue 3D · mm</small>
-<button id="reset">↺ &nbsp;Recentrer</button>
-<div id="loading">Chargement de la maquette…</div>
-<footer><span>Glisser pour tourner</span><span>Molette pour zoomer</span><span>Cliquer pour identifier</span></footer>
+<canvas aria-label="Interactive 3D scanner model"></canvas>
+<small id="badge">3D view · mm</small>
+<button id="reset">↺ &nbsp;Reset view</button>
+<div id="loading">Loading model…</div>
+<footer><span>Drag to rotate</span><span>Scroll to zoom</span><span>Click to identify</span></footer>
 </div>
 <aside>
 <section><small id="subtitle"></small><h1></h1><p id="description"></p></section>
-<section><small>Mouvements</small>
+<section><small>Motion</small>
 <div class="sliders">
-<div><label class="row" for="arm">Bras <output id="armVal"></output></label>
+<div><label class="row" for="arm">Arm <output id="armVal"></output></label>
 <input type="range" min="0" max="45" value="20" id="arm"><div class="scale"><span>0°</span><span>45°</span></div></div>
-<div><label class="row" for="disc">Plateau <output id="discVal"></output></label>
+<div><label class="row" for="disc">Turntable <output id="discVal"></output></label>
 <input type="range" min="0" max="360" value="0" id="disc"><div class="scale"><span>0°</span><span>360°</span></div></div>
 </div></section>
-<section class="foot"><small>Pièce sélectionnée</small><div id="part"></div><p id="detail"></p></section>
+<section class="foot"><small>Selected part</small><div id="part"></div><p id="detail"></p></section>
 </aside>
 </main>
 <script type="importmap">@@MODULES@@</script>
@@ -79,9 +79,9 @@ import {OrbitControls} from 'orbit';
 const $=q=>document.querySelector(q), canvas=$('canvas'), stage=$('#stage');
 const [pivot,middle,low,motor]=@@AXES@@;
 const views=[
-  ['Scanner complet','Vue assemblée','Fais pivoter le scanner pour suivre le trajet du bras. La caméra reste orientée vers le centre, 40 mm au-dessus du plateau.',[-1.34,.73,1.08]],
-  ['Transmission · 18:1','Les engrenages','Le pignon du bras entraîne une roue double, puis le secteur denté. Le plateau est retiré pour dégager son pignon de réduction 6:1.',[-1.6,.48,.65]],
-  ['Implantation','Sous le plateau','Les deux moteurs encadrent la pile électronique. Le HAT Waveshare se place au-dessus du Pi Zero 2 W. Les volumes des composants sont indicatifs.',[-.33,-.74,2]]
+  ['Complete scanner','Assembly view','Rotate the model to follow the arm. The camera points to a spot 40 mm above the centre of the turntable.',[-1.34,.73,1.08]],
+  ['Transmission · 18:1','Gear train','The arm pinion drives a compound gear and a sector gear. The turntable is hidden to show its drive pinion and 6-to-1 reduction.',[-1.6,.48,.65]],
+  ['Layout','Under the deck','The Waveshare HAT sits on the Pi Zero 2 W between the motors. Purchased parts use simplified clearance models.',[-.33,-.74,2]]
 ];
 let view=0, selected=null;
 function setup(){
@@ -165,8 +165,15 @@ function select(m){
   if(selected)selected.material.emissive.set(0);
   selected=m;
   if(m)m.material.emissive.set(0x7d3511);
-  $('#part').textContent=m?m.name.replaceAll('_',' ').replace('camera','caméra'):'Explorer les pièces';
-  $('#detail').textContent=m?(m.userData.id.startsWith('R')?'Volume de référence du matériel.':'Pièce imprimée · Repère de la nomenclature.'):'Clique sur un élément de la maquette pour afficher son repère.';
+  $('#part').textContent=m?m.userData.id+' · '+({
+    S01:'Housing',RS01:'Pi Zero 2 W',RS02:'GPIO header',RS03:'Waveshare HAT',RS04:'Component clearance',
+    P01:'Turntable',P02:'Drive pinion',P03:'Deck',P04:'Bearing collar',P05:'Service plug',
+    R01:'Turntable motor',R02:'Upper 608',R03:'Lower 608',R04:'M8 axle',R05:'M8 nut',
+    E01:'Motor flange',E02:'Arm pinion',E03:'Compound gear',E04:'Sector gear',E05:'Cover',
+    RE01:'Arm motor',RE02:'Outer 685ZZ',RE03:'Inner 685ZZ',RE04:'8 mm spacer',RE05:'2 mm shim',
+    RE06:'Brake',RE07:'End stop',B01:'Beam',B02:'Camera elbow',RB01:'Arducam B0371'
+  }[m.userData.id]||'Pi spacer'):'Explore the parts';
+  $('#detail').textContent=m?(m.userData.id.startsWith('R')?'Purchased component envelope.':'Printed part · See the matching STL identifier.'):'Click any part to see its identifier.';
   draw();
 }
 const tabs=[...document.querySelectorAll('nav button')];
@@ -180,7 +187,7 @@ function mode(index){
   }
   const [badge,title,description]=views[index];
   $('#subtitle').textContent=badge;$('h1').textContent=title;$('#description').textContent=description;
-  $('#badge').textContent=visible().length+' éléments · 3D';
+  $('#badge').textContent=visible().length+' parts · 3D';
   $('.sliders').parentElement.hidden=index===2;
   fit();
 }
@@ -202,6 +209,6 @@ new ResizeObserver(fit).observe(stage);
 $('#loading').hidden=true;
 document.body.dataset.ready='true';
 }
-try{setup();}catch(e){$('#loading').textContent='Affichage indisponible. Vérifie que WebGL 2 est actif.';throw e;}
+try{setup();}catch(e){$('#loading').textContent='The viewer requires WebGL 2. Please enable it in your browser.';throw e;}
 </script>
 </html>

@@ -1,4 +1,4 @@
-name: Présentation de Vela
+name: Vela website
 on:
   push:
     branches: [master]
@@ -28,6 +28,8 @@ jobs:
           test -s _site/assets/scene.bin
           test -s _site/Visite.html
           test -s _site/Scanner.step
+          test -s _site/vela-targets-a4.pdf
+          test -s _site/assets/targets.svg
           test -s _site/Vela.zip
           test "$(find _site/STL -name '*.stl' | wc -l)" -eq 13
       - uses: actions/upload-pages-artifact@v4

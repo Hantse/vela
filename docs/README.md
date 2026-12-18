@@ -1,16 +1,17 @@
-# Construire et utiliser Vela
+# Build and operate Vela
 
-[Explorer le scanner en 3D](https://hantse.github.io/vela/) · [Téléchargements](https://hantse.github.io/vela/#telechargements) · [Dépôt](../README.md) · [Liste d’achats](../Nomenclature.csv)
+[Explore in 3D](https://hantse.github.io/vela/) · [Downloads](https://hantse.github.io/vela/#downloads) · [Repository](../README.md) · [Bill of materials](../Nomenclature.csv)
 
-| Étape | Guide |
+| Step | Guide |
 |---|---|
-| 1. Vérifier les dimensions et préparer les impressions | [Montage](Montage.md) et [fichiers STL](../STL/) |
-| 2. Assembler la base, les moteurs et la transmission | [Montage du socle](Montage.md#2-cuve-et-flasque), [plateau](Plateau.md), [gravure](Logo.md) |
-| 3. Monter la caméra et guider la nappe | [Bras et caméra](Bras.md) |
-| 4. Installer ou mettre à jour Vela sur le Pi | [Kits Raspberry Pi OS et SSH](Raspberry-Pi.md) |
-| 5. Contrôler le câblage, les moteurs puis lancer un scan | [Application de scan](../logiciel/LIRE-MOI.md) |
-| 6. Obtenir le maillage sur un PC | [Nœud connecté au Pi](Noeud.md) ou [traitement manuel](../reconstruction/README.md) |
+| 1. Check dimensions and print test parts | [Assembly sequence](Montage.md) and [STL files](../STL/) |
+| 2. Assemble the housing, motors and reduction gears | [Base](Montage.md#2-base-housing-and-side-plate), [turntable](Plateau.md), [engraving](Logo.md) |
+| 3. Mount the camera and route the ribbon | [Arm and camera](Bras.md) |
+| 4. Install or update Vela on the Pi | [Raspberry Pi OS kits and SSH](Raspberry-Pi.md) |
+| 5. Check wiring, test the motors and simulate a scan | [Scan app](../logiciel/LIRE-MOI.md) |
+| 6. Connect the PC | [Reconstruction node](Noeud.md) or [manual CLI](../reconstruction/README.md) |
+| 7. Calibrate before a metric scan | [Camera and scale](Calibration.md) and [A4 targets](vela-targets-a4.pdf) |
 
-![Vue éclatée du prototype Vela](demontage.png)
+![Exploded view of the Vela prototype](demontage.png)
 
-Les images et les cotes décrivent un prototype numérique. Avant toute mise en mouvement, vérifier le maintien du bras hors tension, le chemin du câble et le dégagement des engrenages.
+These dimensions and illustrations describe a digital prototype. Before moving either axis, check that the brake holds the arm without power and the ribbon stays clear of the gears.

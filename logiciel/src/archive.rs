@@ -22,6 +22,14 @@ pub struct Entry {
     pub download: String,
     #[serde(default)]
     pub mesh: String,
+    #[serde(default, rename = "cameraCalibrated")]
+    pub calibrated: bool,
+    #[serde(default)]
+    pub reference_mm: Option<f64>,
+    #[serde(default)]
+    pub metric: bool,
+    #[serde(default, skip_serializing)]
+    pub full_res: Option<bool>,
 }
 
 pub fn valid_id(id: &str) -> bool {
@@ -53,6 +61,13 @@ pub fn read(dir: &Path) -> Option<Entry> {
     } else {
         String::new()
     };
+    // Le manifeste d'acquisition ne prouve pas qu'un changement d'échelle a réussi.
+    entry.metric = !entry.simulation
+        && !entry.mesh.is_empty()
+        && entry.reference_mm.is_some_and(|mm| {
+            (130.0..=150.0).contains(&mm)
+                && fs::read_to_string(dir.join("mesh.mm")).ok() == Some(mm.to_string())
+        });
     Some(entry)
 }
 
@@ -100,7 +115,12 @@ fn pack(dir: &Path, e: &Entry, mut out: impl Write) -> Result<(), Box<dyn std::e
     let mut meta: serde_json::Value =
         serde_json::from_slice(&fs::read(dir.join("manifest.json"))?)?;
     meta["state"] = e.state.clone().into();
+    meta["metric"] = e.metric.into();
     serde_json::to_writer_pretty(&mut zip, &meta)?;
+    if e.calibrated {
+        zip.start_file("calibration.json", options)?;
+        io::copy(&mut File::open(dir.join("calibration.json"))?, &mut zip)?;
+    }
     zip.start_file("positions.csv", options)?;
     writeln!(
         zip,

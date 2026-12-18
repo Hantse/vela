@@ -15,12 +15,12 @@ document.addEventListener('keydown', e => {
 });
 
 const steps = [
-  ['Tester les ajustements', 'E02 · E03', 'Commence par le pignon et la roue double. Vérifie le passage de l’arbre de 5 mm, le logement des roulements 685ZZ et la rotation à un entraxe de 40,2 mm. Pour les essais, pars sur du PETG en couches de 0,16 ou 0,20 mm.', 'Transmission.png'],
-  ['Préparer le socle', 'S01 · E01', 'Pose les quatre inserts M3 dans la cuve et les patins sous le fond. Fixe le moteur du bras dans le flasque, arbre vers l’extérieur. Monte les deux vis hautes du flasque. Garde les deux fixations basses pour le capot.', 'dessous.png'],
-  ['Assembler le réducteur', 'E02 · E03 · E04', 'Monte le pignon puis les deux roulements de la roue double avec leur entretoise. Oriente la petite roue vers l’extérieur. Elle entraîne le secteur denté du bras. Les deux étages donnent un rapport de 18 pour 1.', 'Transmission.png'],
-  ['Fixer le bras et le frein', 'B01 · B02 · E04 · E05', 'Passe la nappe dans le coude et le longeron. Soutiens le bras pendant le montage du pivot et de la rondelle de friction. Vérifie que le frein tient une masse factice hors tension avant de monter la caméra. Pose ensuite le capot.', 'face.png'],
-  ['Installer l’électronique', 'Pi Zero 2 W · HAT 15669', 'Hors tension, fixe le Pi sur ses entretoises, puis enfiche la carte Waveshare à deux pilotes. Le plateau se branche sur M1 et le bras sur M2. Laisse une boucle souple de nappe au pivot, loin des engrenages. Contrôle le câblage avec le guide détaillé.', 'Implantation.png'],
-  ['Poser le plateau', 'P01 · P02 · P03 · P04 · P05', 'Installe les deux roulements 608ZZ et le moteur sur la platine, puis assemble le plateau. Contrôle la rotation à la main. Lance la simulation avant les essais à vide, bras soutenu. Arrête les essais au moindre frottement.', 'demontage.png']
+  ['Test the fit', 'E02 · E03', 'Print the pinion and compound gear first. Check the 5 mm shaft, the 685ZZ bearing seats and the 40.2 mm centre distance. Try PETG at a layer height of 0.16 or 0.20 mm.', 'Transmission.png'],
+  ['Prepare the base', 'S01 · E01', 'Fit four M3 inserts into the housing and attach the feet. Bolt the arm motor to the flange with the shaft facing out. Install the two upper screws. Leave the lower pair for the cover.', 'dessous.png'],
+  ['Build the gearbox', 'E02 · E03 · E04', 'Fit the pinion, both compound gear bearings and the spacer between them. The smaller gear faces outwards and drives the sector gear on the arm. Both stages together give an 18 to 1 reduction.', 'Transmission.png'],
+  ['Fit the arm and brake', 'B01 · B02 · E04 · E05', 'Thread the camera ribbon through the elbow and arm. Support the arm while fitting the pivot and friction washer. With power off, check that the brake holds a dummy load before installing the camera and cover.', 'face.png'],
+  ['Connect the electronics', 'Pi Zero 2 W · HAT 15669', 'Disconnect power. Mount the Pi on its spacers, then fit the Waveshare board. Connect the turntable to M1 and the arm to M2. Leave a slack loop in the ribbon at the pivot, clear of the gears. Check the wiring against the full guide.', 'Implantation.png'],
+  ['Mount the turntable', 'P01 · P02 · P03 · P04 · P05', 'Fit the two 608ZZ bearings and motor to the deck. Assemble the turntable and check rotation by hand. Run a simulation before testing with the table empty and the arm supported. Stop at any sign of rubbing.', 'demontage.png']
 ];
 let step = 0, mode = 0, viewer;
 const stepButtons = steps.map(([name, code, info], i) => {
@@ -63,9 +63,9 @@ switches.forEach((button,i) => button.onclick = () => showMode(i));
 $('#reset').onclick = () => showMode(mode);
 
 const names = {
-  S01:'Cuve', P01:'Plateau denté', P02:'Pignon du plateau', P03:'Platine',
-  P04:'Bague d’appui', P05:'Bouchon', E01:'Flasque', E02:'Pignon du bras',
-  E03:'Roue double', E04:'Secteur denté', E05:'Capot', B01:'Longeron', B02:'Coude caméra'
+  S01:'Housing', P01:'Geared turntable', P02:'Turntable pinion', P03:'Deck',
+  P04:'Bearing collar', P05:'Service plug', E01:'Motor flange', E02:'Arm pinion',
+  E03:'Compound gear', E04:'Sector gear', E05:'Gear cover', B01:'Arm beam', B02:'Camera elbow'
 };
 const files = Object.fromEntries(VELA.parts.map(file => [file.split('_')[0], file]));
 const cards = Object.entries(names).map(([id,name]) => {
@@ -73,13 +73,13 @@ const cards = Object.entries(names).map(([id,name]) => {
   part.className = 'part';
   part.href = 'STL/' + files[id];
   part.download = files[id];
-  part.setAttribute('aria-label', `Télécharger ${id} · ${name} (STL)`);
+  part.setAttribute('aria-label', `Download ${id} · ${name} (STL)`);
   part.innerHTML = `<span class="code">${id}<small>STL</small></span><canvas data-id="${id}" aria-hidden="true" width="440" height="250"></canvas>
                   <b>${name} <svg><use href="#dl"/></svg></b>`;
   $('#parts').append(part);
   return part;
 });
-const groups = {'':'Toutes',S:'Socle',P:'Plateau',E:'Élévation',B:'Bras'};
+const groups = {'':'All',S:'Base',P:'Turntable',E:'Elevation',B:'Arm'};
 const filters = Object.entries(groups).map(([key,title]) => {
   const button = document.createElement('button');
   button.textContent = title;
@@ -90,7 +90,7 @@ const filters = Object.entries(groups).map(([key,title]) => {
       card.hidden = !card.querySelector('canvas').dataset.id.startsWith(key);
       if (!card.hidden) n++;
     }
-    $('#amount').textContent = n + (n === 1 ? ' pièce' : ' pièces');
+    $('#amount').textContent = n + (n === 1 ? ' part' : ' parts');
   };
   $('.filters').append(button);
   return button;
@@ -101,13 +101,13 @@ import('./scene.js').then(async ({load}) => {
   viewer = await load($('#model'), $('#stepModel'), document.querySelectorAll('.part canvas'));
   $('#fallback').hidden = $('#stepFallback').hidden = true;
   $('#model').hidden = $('#stepModel').hidden = false;
-  $('.hint span').textContent = 'Glisser pour tourner';
+  $('.hint span').textContent = 'Drag to rotate';
   showMode(mode);
   showStep(step);
   document.body.dataset.ready = 'true';
 }).catch(() => {
   $('#reset').hidden = true;
-  $('.hint span').textContent = 'Vue statique';
+  $('.hint span').textContent = 'Static view';
   for (const c of document.querySelectorAll('.part canvas')) c.hidden = true;
   document.body.dataset.ready = 'static';
 });

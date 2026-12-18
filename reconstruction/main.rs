@@ -1,18 +1,183 @@
-//! Vela — pilote hors ligne de COLMAP. Compilation directe avec rustc.
+//! Vela — pilote hors ligne de COLMAP et du module optique facultatif.
+use serde_json::Value;
 use std::{
     env, fs,
-    io::{self, Read},
+    io::{self, Read, Seek, SeekFrom},
     path::{Path, PathBuf},
     process::{Command, ExitCode},
     thread,
     time::{Duration, Instant},
 };
 
-const HELP: &str = "vela-reconstruct SCAN SORTIE [--masks MASQUES] [--dry-run]
+const HELP: &str = "vela-reconstruct SCAN SORTIE [--masks MASQUES] [--calibration PROFIL.json] [--reference-mm 140] [--dry-run]
+vela-reconstruct calibrate SCAN PROFIL.json --square-mm 16 --width 2328 --height 1748 [--dry-run]
 SCAN       dossier extrait contenant les JPG ou JPEG du Pi
 SORTIE     nouveau dossier à créer dans un répertoire existant, hors du scan
 --masks    dossier de masques PNG nommés image_0001.jpg.png, etc.
+--calibration  profil OPENCV Vela, résolution identique à celle du scan
+--reference-mm  distance mesurée sur la cible (130 à 150 mm), profil obligatoire
 --dry-run  contrôle les chemins et affiche les étapes sans rien écrire";
+
+// Seul le code d'étape est transmis au Pi en cas d'erreur. Le détail reste local.
+#[derive(Debug)]
+struct StageError(&'static str, String);
+impl std::fmt::Display for StageError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.1)
+    }
+}
+impl std::error::Error for StageError {}
+fn failure(stage: &'static str, reason: impl ToString) -> io::Error {
+    io::Error::other(StageError(stage, reason.to_string()))
+}
+fn invalid(reason: impl ToString) -> io::Error {
+    failure("calibration_error", reason)
+}
+pub fn error_stage(error: &io::Error) -> &'static str {
+    error
+        .get_ref()
+        .and_then(|e| e.downcast_ref::<StageError>())
+        .map_or("error", |e| e.0)
+}
+
+// Les coordonnées du centre sont déjà dans la convention COLMAP.
+pub struct Profile {
+    resolution: (u16, u16),
+    params: String,
+}
+impl Profile {
+    pub fn parse(json: &Value) -> io::Result<Self> {
+        let bad = || invalid("Profil OPENCV absent ou incompatible.");
+        let w = json["width"]
+            .as_u64()
+            .and_then(|n| u16::try_from(n).ok())
+            .ok_or_else(bad)?;
+        let h = json["height"]
+            .as_u64()
+            .and_then(|n| u16::try_from(n).ok())
+            .ok_or_else(bad)?;
+        let params = json["params"]
+            .as_array()
+            .filter(|v| v.len() == 8)
+            .ok_or_else(bad)?;
+        let p = params
+            .iter()
+            .map(|v| v.as_f64().filter(|x| x.is_finite()).ok_or_else(bad))
+            .collect::<io::Result<Vec<_>>>()?;
+        let (width, height) = (f64::from(w), f64::from(h));
+        if w.min(h) < 240
+            || !(0.3 * width < p[0] && p[0] < 4.0 * width)
+            || !(0.85 < p[0] / p[1] && p[0] / p[1] < 1.15)
+            || !(0.25 * width < p[2] - 0.5 && p[2] - 0.5 < 0.75 * width)
+            || !(0.25 * height < p[3] - 0.5 && p[3] - 0.5 < 0.75 * height)
+            || p[4..]
+                .iter()
+                .zip([2.0, 4.0, 0.1, 0.1])
+                .any(|(x, limit)| x.abs() >= limit)
+            || !json["rms"]
+                .as_f64()
+                .is_some_and(|x| (0.0..=1.5).contains(&x))
+            || !(10..=24).contains(&json["used"].as_u64().unwrap_or(0))
+        {
+            return Err(bad());
+        }
+        Ok(Self {
+            resolution: (w, h),
+            params: p.iter().map(f64::to_string).collect::<Vec<_>>().join(","),
+        })
+    }
+}
+
+#[derive(Default)]
+pub struct Metric {
+    profile: Option<Profile>,
+    reference: Option<f64>,
+}
+impl Metric {
+    pub fn new(profile: Option<&Value>, reference: Option<f64>) -> io::Result<Self> {
+        let profile = profile.map(Profile::parse).transpose()?;
+        if let Some(mm) = reference {
+            if profile.is_none() {
+                return Err(invalid("Profil requis pour le calcul en millimètres."));
+            }
+            if !(130.0..=150.0).contains(&mm) {
+                return Err(failure(
+                    "scale_error",
+                    "La référence doit mesurer de 130 à 150 mm.",
+                ));
+            }
+        }
+        Ok(Self { profile, reference })
+    }
+}
+
+// Lire la taille au marqueur SOF sans décoder le JPEG ni charger l'image en mémoire.
+fn jpeg_size(path: &Path) -> io::Result<(u16, u16)> {
+    let bad = || io::Error::other("JPEG sans dimensions exploitables.");
+    let mut f = io::BufReader::new(fs::File::open(path)?);
+    fn byte(r: &mut impl Read) -> io::Result<u8> {
+        let mut b = [0];
+        r.read_exact(&mut b)?;
+        Ok(b[0])
+    }
+    fn word(r: &mut impl Read) -> io::Result<u16> {
+        let mut b = [0; 2];
+        r.read_exact(&mut b)?;
+        Ok(u16::from_be_bytes(b))
+    }
+    if word(&mut f)? != 0xffd8 {
+        return Err(bad());
+    }
+    loop {
+        if byte(&mut f)? != 0xff {
+            return Err(bad());
+        }
+        let mut tag = byte(&mut f)?;
+        while tag == 0xff {
+            tag = byte(&mut f)?;
+        }
+        if matches!(tag, 0xd9 | 0xda) {
+            return Err(bad());
+        }
+        let len = word(&mut f)?.checked_sub(2).ok_or_else(bad)?;
+        if matches!(tag,0xc0..=0xc3|0xc5..=0xc7|0xc9..=0xcb|0xcd..=0xcf) && len >= 6 {
+            byte(&mut f)?;
+            let h = word(&mut f)?;
+            return Ok((word(&mut f)?, h));
+        }
+        f.seek(SeekFrom::Current(i64::from(len)))?;
+    }
+}
+fn check_size(scan: &Path, names: &[String], resolution: (u16, u16)) -> io::Result<()> {
+    for name in names {
+        if jpeg_size(&scan.join(name)).map_err(invalid)? != resolution {
+            return Err(invalid(format!(
+                "Résolution de {name} différente du profil."
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn python(action: &str, dry: bool) -> io::Result<Command> {
+    let path = match env::var_os("VELA_METRIC_SCRIPT") {
+        Some(path) => PathBuf::from(path),
+        None => env::current_exe()?.with_file_name("metric.py"),
+    };
+    if !dry && !path.is_file() {
+        return Err(failure(
+            "dependency_error",
+            "Script metric.py introuvable à côté de l'exécutable.",
+        ));
+    }
+    let default = if cfg!(windows) { "python" } else { "python3" };
+    let mut cmd = Command::new(env::var_os("VELA_PYTHON").unwrap_or_else(|| default.into()));
+    cmd.env_remove("PYTHONPATH")
+        .env("PYTHONSAFEPATH", "1")
+        .arg(path)
+        .arg(action);
+    Ok(cmd)
+}
 
 fn photos(scan: &Path, masks: Option<&Path>) -> io::Result<Vec<String>> {
     let mut list = Vec::new();
@@ -80,17 +245,12 @@ fn best_model(sparse: &Path) -> io::Result<(u64, PathBuf)> {
 fn execute(
     dry: bool,
     cmd: &mut Command,
+    action: &str,
     report: &mut impl FnMut(&str, u8) -> io::Result<()>,
 ) -> io::Result<()> {
     println!("{cmd:?}");
     if !dry {
-        let name = cmd
-            .get_args()
-            .next()
-            .unwrap()
-            .to_string_lossy()
-            .into_owned();
-        let progress = match name.as_str() {
+        let progress = match action {
             "feature_extractor" => 20,
             "exhaustive_matcher" => 30,
             "mapper" => 42,
@@ -98,20 +258,30 @@ fn execute(
             "patch_match_stereo" => 60,
             "stereo_fusion" => 83,
             "poisson_mesher" => 91,
+            "calibration" => 40,
+            "scale" => 95,
             _ => 0,
         };
-        report(&name, progress)?;
-        let mut child = cmd
-            .env_remove("VELA_NODE_TOKEN")
-            .spawn()
-            .map_err(|e| io::Error::other(format!("Lancement de COLMAP impossible ({e})")))?;
+        report(action, progress)?;
+        let helper = matches!(action, "calibration" | "scale")
+            && cmd.get_args().next() != Some("model_converter".as_ref());
+        let mut child = cmd.env_remove("VELA_NODE_TOKEN").spawn().map_err(|e| {
+            if helper {
+                failure(
+                    "dependency_error",
+                    format!("Lancement de Python impossible ({e})"),
+                )
+            } else {
+                io::Error::other(format!("Lancement de COLMAP impossible ({e})"))
+            }
+        })?;
         let mut heartbeat = Instant::now();
         let status = loop {
             if let Some(result) = child.try_wait()? {
                 break result;
             }
             if heartbeat.elapsed() >= Duration::from_secs(8) {
-                if let Err(e) = report(&name, progress) {
+                if let Err(e) = report(action, progress) {
                     let _ = child.kill();
                     let _ = child.wait();
                     return Err(e);
@@ -121,7 +291,13 @@ fn execute(
             thread::sleep(Duration::from_millis(300));
         };
         if !status.success() {
-            return Err(io::Error::other(format!("Échec de COLMAP ({status})")));
+            let stage = match action {
+                _ if helper && status.code() == Some(3) => "dependency_error",
+                "calibration" => "calibration_error",
+                "scale" => "scale_error",
+                _ => "error",
+            };
+            return Err(failure(stage, format!("Échec {action} ({status})")));
         }
     }
     Ok(())
@@ -133,11 +309,66 @@ fn colmap(step: &str) -> Command {
     cmd
 }
 
+pub fn calibrate(
+    input: &Path,
+    output: &Path,
+    square: f64,
+    width: u16,
+    height: u16,
+    dry: bool,
+    mut report: impl FnMut(&str, u8) -> io::Result<()>,
+) -> io::Result<Option<Value>> {
+    let names = photos(input, None)?;
+    if !(12..=24).contains(&names.len())
+        || !(1.0..=100.0).contains(&square)
+        || width.min(height) < 240
+    {
+        return Err(invalid(
+            "12 à 24 JPEG, dimensions de 240 px minimum et carré de 1 à 100 mm requis.",
+        ));
+    }
+    if output.try_exists()? || output.is_symlink() {
+        return Err(invalid("Le fichier de profil ne doit pas déjà exister."));
+    }
+    check_size(input, &names, (width, height))?;
+    let mut cmd = python("calibrate", dry)?;
+    cmd.arg("--images")
+        .arg(input)
+        .arg("--square-mm")
+        .arg(square.to_string())
+        .arg("--width")
+        .arg(width.to_string())
+        .arg("--height")
+        .arg(height.to_string())
+        .arg("--output")
+        .arg(output);
+    execute(dry, &mut cmd, "calibration", &mut report)?;
+    if dry {
+        return Ok(None);
+    }
+    let json: Value = serde_json::from_reader(fs::File::open(output).map_err(invalid)?.take(16384))
+        .map_err(invalid)?;
+    let p = Profile::parse(&json)?;
+    if p.resolution != (width, height) || json["used"].as_u64().unwrap_or(0) > names.len() as u64 {
+        return Err(invalid("Profil incompatible avec la série de photos."));
+    }
+    Ok(Some(json))
+}
+
+fn parse<T: std::str::FromStr>(arg: Option<String>) -> io::Result<T> {
+    arg.and_then(|s| s.parse().ok())
+        .ok_or_else(|| io::Error::other(HELP))
+}
+
 fn run() -> io::Result<()> {
     let mut dry = false;
     let mut masks = None;
+    let mut profile = None;
+    let mut reference = None;
+    let (mut width, mut height, mut square) = (None, None, None);
     let mut paths = Vec::new();
-    let mut args = env::args().skip(1);
+    let mut args = env::args().skip(1).peekable();
+    let solve = args.next_if(|s| s == "calibrate").is_some();
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--help" | "-h" => {
@@ -145,7 +376,17 @@ fn run() -> io::Result<()> {
                 return Ok(());
             }
             "--dry-run" => dry = true,
-            "--masks" if masks.is_none() => {
+            "--width" if solve && width.is_none() => width = Some(parse(args.next())?),
+            "--height" if solve && height.is_none() => height = Some(parse(args.next())?),
+            "--square-mm" if solve && square.is_none() => square = Some(parse(args.next())?),
+            "--calibration" if !solve && profile.is_none() => {
+                let path = args.next().ok_or_else(|| io::Error::other(HELP))?;
+                profile = Some(serde_json::from_reader(fs::File::open(path)?.take(16384))?);
+            }
+            "--reference-mm" if !solve && reference.is_none() => {
+                reference = Some(parse(args.next())?)
+            }
+            "--masks" if !solve && masks.is_none() => {
                 masks = Some(fs::canonicalize(
                     args.next().ok_or_else(|| io::Error::other(HELP))?,
                 )?)
@@ -157,17 +398,35 @@ fn run() -> io::Result<()> {
     let [input, output] = paths.as_slice() else {
         return Err(io::Error::other(HELP));
     };
-    reconstruct(input, output, masks, dry, |_, _| Ok(()))
+    if solve {
+        let (Some(width), Some(height), Some(square)) = (width, height, square) else {
+            return Err(io::Error::other(HELP));
+        };
+        calibrate(input, output, square, width, height, dry, |_, _| Ok(()))?;
+    } else {
+        let metric = Metric::new(profile.as_ref(), reference)?;
+        reconstruct(input, output, masks, &metric, dry, |_, _| Ok(()))?;
+    }
+    Ok(())
 }
 
 pub fn reconstruct(
     input: &Path,
     output: &Path,
     masks: Option<PathBuf>,
+    metric: &Metric,
     dry: bool,
     mut report: impl FnMut(&str, u8) -> io::Result<()>,
-) -> io::Result<()> {
-    let mut stage = |dry, cmd: &mut Command| execute(dry, cmd, &mut report);
+) -> io::Result<PathBuf> {
+    let mut stage = |dry, cmd: &mut Command| {
+        let name = cmd
+            .get_args()
+            .next()
+            .unwrap()
+            .to_string_lossy()
+            .into_owned();
+        execute(dry, cmd, &name, &mut report)
+    };
     let scan = input.canonicalize()?;
     let file = output.file_name().ok_or_else(|| io::Error::other(HELP))?;
     let parent = output
@@ -184,6 +443,11 @@ pub fn reconstruct(
         ));
     }
     let names = photos(&scan, masks.as_deref())?;
+    if let Some(p) = &metric.profile {
+        check_size(&scan, &names, p.resolution)?;
+    }
+    // Vérifier la présence du script avant le calcul GPU.
+    let mut scaling = metric.reference.map(|_| python("scale", dry)).transpose()?;
     println!("{} images. Résultats dans {}", names.len(), out.display());
     let db = out.join("database.db");
     let list = out.join("images.txt");
@@ -206,6 +470,14 @@ pub fn reconstruct(
         .arg("--image_list_path")
         .arg(&list)
         .args(["--ImageReader.single_camera", "1"]);
+    if let Some(p) = &metric.profile {
+        extract.args([
+            "--ImageReader.camera_model",
+            "OPENCV",
+            "--ImageReader.camera_params",
+            &p.params,
+        ]);
+    }
     if let Some(dir) = masks {
         extract.arg("--ImageReader.mask_path").arg(dir);
     } else {
@@ -216,16 +488,25 @@ pub fn reconstruct(
         dry,
         colmap("exhaustive_matcher").arg("--database_path").arg(&db),
     )?;
-    stage(
-        dry,
-        colmap("mapper")
-            .arg("--database_path")
-            .arg(&db)
-            .arg("--image_path")
-            .arg(&scan)
-            .arg("--output_path")
-            .arg(&sparse),
-    )?;
+    let mut mapper = colmap("mapper");
+    mapper
+        .arg("--database_path")
+        .arg(&db)
+        .arg("--image_path")
+        .arg(&scan)
+        .arg("--output_path")
+        .arg(&sparse);
+    if metric.profile.is_some() {
+        mapper.args([
+            "--Mapper.ba_refine_focal_length",
+            "0",
+            "--Mapper.ba_refine_principal_point",
+            "0",
+            "--Mapper.ba_refine_extra_params",
+            "0",
+        ]);
+    }
+    stage(dry, &mut mapper)?;
     let model = if dry {
         sparse.join("MODELE_AVEC_LE_PLUS_DE_VUES")
     } else {
@@ -244,7 +525,7 @@ pub fn reconstruct(
             .arg("--image_path")
             .arg(&scan)
             .arg("--input_path")
-            .arg(model)
+            .arg(&model)
             .arg("--output_path")
             .arg(&dense)
             .args(["--output_type", "COLMAP", "--max_image_size", "2000"]),
@@ -278,13 +559,51 @@ pub fn reconstruct(
             .arg("--output_path")
             .arg(&mesh),
     )?;
-    if !dry {
-        if fs::metadata(&mesh)?.len() == 0 {
-            return Err(io::Error::other("Maillage vide"));
+    if !dry && fs::metadata(&mesh)?.len() == 0 {
+        return Err(io::Error::other("Maillage vide"));
+    }
+    let mesh = if let (Some(mm), Some(cmd)) = (metric.reference, scaling.as_mut()) {
+        let txt = out.join("model-txt");
+        if !dry {
+            fs::create_dir(&txt)?;
         }
+        execute(
+            dry,
+            colmap("model_converter")
+                .arg("--input_path")
+                .arg(&model)
+                .arg("--output_path")
+                .arg(&txt)
+                .args(["--output_type", "TXT"]),
+            "scale",
+            &mut report,
+        )?;
+        let target = out.join("mesh-mm.ply");
+        cmd.arg("--images")
+            .arg(&scan)
+            .arg("--model")
+            .arg(txt)
+            .arg("--reference-mm")
+            .arg(mm.to_string())
+            .arg("--mesh")
+            .arg(&mesh)
+            .arg("--output")
+            .arg(&target);
+        execute(dry, cmd, "scale", &mut report)?;
+        if !dry && !target.metadata().is_ok_and(|f| f.is_file() && f.len() > 0) {
+            return Err(failure(
+                "scale_error",
+                "Maillage millimétrique vide ou absent.",
+            ));
+        }
+        target
+    } else {
+        mesh
+    };
+    if !dry {
         println!("Maillage généré dans {}", mesh.display());
     }
-    Ok(())
+    Ok(mesh)
 }
 
 fn main() -> ExitCode {
@@ -293,6 +612,28 @@ fn main() -> ExitCode {
         Err(e) => {
             eprintln!("{e}");
             ExitCode::FAILURE
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    #[test]
+    fn no_conversion_without_a_valid_camera() {
+        let profile = json!({"width":2328,"height":1748,"params":[1400,1401,1164,874,0,0,0,0],"rms":0.8,"used":12});
+        assert!(Metric::new(None, Some(140.0)).is_err());
+        assert!(Metric::new(Some(&profile), Some(140.0)).is_ok());
+        assert!(Metric::new(Some(&profile), Some(f64::NAN)).is_err());
+        for (key, value) in [
+            ("params", json!([1400, 1400])),
+            ("used", json!(6)),
+            ("rms", json!(3)),
+        ] {
+            let mut bad = profile.clone();
+            bad[key] = value;
+            assert!(Profile::parse(&bad).is_err());
         }
     }
 }

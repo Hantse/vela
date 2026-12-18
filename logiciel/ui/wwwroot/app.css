@@ -232,3 +232,67 @@ body:has(.stage-wrap.expanded) .stop { position:fixed; bottom:calc(68px + env(sa
         position:sticky; bottom:18px; z-index:2
     }
 }
+
+/* Calibration remains folded until requested. */
+.cal-toggle, .cal-top, .cal-top a, .cal-count, .cal-action, .cal-report, .cal-confirm {
+    display:flex; align-items:center; gap:9px
+}
+.cal-toggle {
+    margin-left:auto; background:var(--card); border:1px solid #344556; font-size:14px;
+    color:var(--light); min-height:42px; padding:8px 13px; font-weight:600; flex-wrap:wrap
+}
+.cal-toggle:hover, .cal-toggle[aria-expanded=true] { border-color:var(--mint); background:#14292d }
+.cal-toggle small { font-weight:400; margin-left:3px }
+.cal-toggle .icon, .cal-toggle span, .cal-good { color:var(--mint) }
+.cal-toggle span { font-size:19px; line-height:1 }
+#calibration { flex-basis:100%; font-size:14px; overflow-wrap:anywhere; --inset:clamp(16px,1.5vw,25px) }
+.cal-top, .cal-report, .cal-confirm, .cal-tip, #calibration > [role=alert] { padding:15px var(--inset) }
+.cal-top, .cal-report, .cal-count { justify-content:space-between; flex-wrap:wrap }
+.cal-top a .icon, .cal-action .icon { width:17px; height:17px }
+.cal-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)) }
+.cal-grid > div { padding:var(--inset); border-top:1px solid var(--line) }
+.cal-grid > div + div { border-left:1px solid var(--line) }
+.cal-grid h3 { font-weight:600; font-size:16px; margin:0 0 11px; letter-spacing:-.02em }
+.cal-grid h3 span { color:var(--mint); font:14px monospace; margin-right:6px }
+#calibration p { color:var(--dim); margin:0; line-height:1.55 }
+#calibration .cal-tip { background:#27231e; color:var(--amber) }
+#calibration [role=alert] { color:#ffb09d }
+#calibration .cal-good, .cal-count b { color:var(--mint) }
+.cal-grid small, .cal-grid label { display:block }
+.cal-grid small, .cal-count, .cal-grid label, .cal-grid .cal-action, .cal-grid .cal-confirm,
+#calibration .cal-grid p + p, #calibration .cal-grid input + p, #calibration .cal-grid button + p { margin-top:12px }
+.cal-grid label { margin-bottom:6px; font-size:13px; color:var(--light) }
+.cal-grid input[type=text] {
+    width:100%; max-width:142px; height:38px; border:1px solid #42546a; background:var(--bg);
+    padding:6px 10px; font-size:16px; display:block
+}
+.cal-grid input[aria-invalid=true] { border-color:var(--amber) }
+.cal-grid .cal-check { align-items:center; font-size:14px; gap:9px }
+.cal-check input { width:17px; height:17px }
+.cal-action {
+    color:var(--mint); background:#163033; border:1px solid #387168;
+    justify-content:center; padding:9px 13px; font-weight:600; min-height:42px
+}
+.cal-link { color:var(--mint); background:none; padding:10px 0; font-size:13px }
+.cal-action:enabled:hover { background:#244b47 }
+.cal-link:enabled:hover { text-decoration:underline }
+#calibration :disabled { opacity:.52; cursor:default }
+.cal-report { background:#101820; border-top:1px solid var(--line) }
+.cal-report span, .cal-report small { display:block; margin-top:3px }
+.cal-confirm { flex-wrap:wrap; background:#28231e; gap:11px 16px; color:var(--amber) }
+.cal-confirm span { margin-right:auto }
+.metric-note { color:var(--amber); font-size:14px; border-left:2px solid currentColor; padding-left:10px }
+@media(max-width:1180px) {
+    .cal-grid { grid-template-columns:repeat(2,minmax(0,1fr)) }
+    .cal-grid > div:nth-child(odd) { border-left:0 }
+}
+@media(max-width:820px) {
+    .cal-toggle { margin:5px 0 0 }
+    .cal-grid { grid-template-columns:1fr }
+    .cal-grid > div + div { border-left:0 }
+    .cal-grid .cal-action { width:100% }
+}
+@media(max-width:540px) {
+    .cal-toggle { width:100%; justify-content:flex-start; padding-inline:10px; gap:7px }
+    .cal-toggle span { margin-left:auto }
+}

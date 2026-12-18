@@ -1,25 +1,25 @@
-# Installer Vela sur un Raspberry Pi existant
+# Install Vela on an existing Raspberry Pi
 
-Le kit installe l’API Rust et l’application Blazor sur Raspberry Pi OS avec systemd. Il conserve le système, les réglages existants et les scans. La première installation démarre en simulation. Laisse les moteurs hors tension pendant les essais logiciels.
+The kit installs the Rust API and the Blazor app on Raspberry Pi OS using systemd. It preserves the operating system, existing settings and scans. A fresh installation starts in simulation mode. Keep motor power disconnected during software tests.
 
-Sur le Pi, lance `dpkg --print-architecture` pour identifier ton système.
+Run `dpkg --print-architecture` on the Pi to choose the kit.
 
-| Résultat | Kit à télécharger |
+| Result | Download |
 |---|---|
-| `arm64` | [Raspberry Pi OS 64 bits](https://github.com/Hantse/vela/releases/latest/download/scanner-pi-arm64.tar.gz) |
-| `armhf` | [Raspberry Pi OS 32 bits](https://github.com/Hantse/vela/releases/latest/download/scanner-pi-armhf.tar.gz) |
+| `arm64` | [64-bit Raspberry Pi OS](https://github.com/Hantse/vela/releases/latest/download/scanner-pi-arm64.tar.gz) |
+| `armhf` | [32-bit Raspberry Pi OS](https://github.com/Hantse/vela/releases/latest/download/scanner-pi-armhf.tar.gz) |
 
-Prends le nœud PC et le kit du Pi dans [la même version](https://github.com/Hantse/vela/releases). Avant une mise à jour, sauvegarde les scans, termine toute capture, sécurise le bras et remets `SCANNER_REAL=0` dans `/etc/scanner-pi.env`. Redémarre le service hors scan. Privilégie la procédure SSH ci-dessous pour les mises à jour.
+Use the PC node and Pi kit from [the same release](https://github.com/Hantse/vela/releases). Before updating, back up your scans, finish any capture, support the arm and set `SCANNER_REAL=0` in `/etc/scanner-pi.env`. Restart the service when the scanner is idle. Use the SSH procedure below for updates.
 
-## Première installation directement sur le Pi
+## First installation on the Pi
 
-Exécute ces commandes dans un terminal du Pi avec un compte disposant de `sudo`. Elles téléchargent le bon kit et vérifient son empreinte avant installation. Si tu as déjà le fichier sur ton PC, passe à la méthode SSH.
+Run these commands in a terminal on the Pi with an account that has `sudo` access. They select the matching kit and verify its checksum before installation. If the file is already on your PC, use the SSH method instead.
 
 ```sh
 (
   set -eu
   arch=$(dpkg --print-architecture)
-  case "$arch" in arm64|armhf) ;; *) echo "Architecture incompatible" >&2; exit 1 ;; esac
+  case "$arch" in arm64|armhf) ;; *) echo "Unsupported architecture" >&2; exit 1 ;; esac
   kit="scanner-pi-$arch.tar.gz"
   url=https://github.com/Hantse/vela/releases/latest/download
   cd "$(mktemp -d)"
@@ -32,38 +32,44 @@ Exécute ces commandes dans un terminal du Pi avec un compte disposant de `sudo`
 )
 ```
 
-## Installer ou mettre à jour par SSH
+## Install or update over SSH
 
-Le PC doit disposer de Python 3.10+ et des commandes OpenSSH `ssh` et `scp`. Le Pi nécessite Raspberry Pi OS, systemd, Python 3, SSH et un compte avec accès `sudo`. Seuls les kits construits à partir d’un commit de confiance doivent être installés. L’installation exécute le script du kit avec les droits administrateur.
+The PC needs Python 3.10 or later and the OpenSSH commands `ssh` and `scp`. The Pi needs Raspberry Pi OS, systemd, Python 3, SSH and an account with `sudo` access. Use kits from trusted releases or commits. The installer runs the kit’s script with administrator privileges.
 
-1. Vérifie l’architecture avec `ssh utilisateur@vela.local "dpkg --print-architecture"`. Télécharge directement le kit correspondant dans le dossier `logiciel/` du dépôt sur le PC. Vérifie son empreinte dans [SHA256SUMS.txt](https://github.com/Hantse/vela/releases/latest/download/SHA256SUMS.txt), par exemple avec `Get-FileHash logiciel/scanner-pi-arm64.tar.gz -Algorithm SHA256` dans PowerShell.
-2. Termine les scans, sécurise le bras et coupe la puissance des moteurs. Sur une installation déjà en mode réel, remets `SCANNER_REAL=0` dans `/etc/scanner-pi.env` et relance `sudo systemctl restart scanner-pi` hors scan. Sauvegarde tes captures et conserve ton précédent kit si tu veux pouvoir le réinstaller.
-3. Depuis la racine du dépôt, exécute les commandes suivantes. La première contrôle l’archive localement. La seconde contacte le Pi, compare l’architecture et l’empreinte du transfert, puis vérifie l’API après installation.
+1. Check the architecture with `ssh user@vela.local "dpkg --print-architecture"`. Download the matching kit into the repository’s `logiciel/` directory on the PC. Compare its hash with [SHA256SUMS.txt](https://github.com/Hantse/vela/releases/latest/download/SHA256SUMS.txt). In PowerShell, run `Get-FileHash logiciel/scanner-pi-arm64.tar.gz -Algorithm SHA256`.
+2. Finish all scans, support the arm and disconnect motor power. If the Pi is running in hardware mode, set `SCANNER_REAL=0` in `/etc/scanner-pi.env` and run `sudo systemctl restart scanner-pi` while idle. Back up your captures and keep the previous kit in case you need to reinstall it.
+3. Run the following commands from the repository root. The first checks the local archive. The second connects to the Pi, checks the architecture and transfer checksum, installs the kit and verifies the API.
 
     ```powershell
     python pi/deploy.py --check logiciel/scanner-pi-arm64.tar.gz
-    python pi/deploy.py logiciel/scanner-pi-arm64.tar.gz utilisateur@vela.local
+    python pi/deploy.py logiciel/scanner-pi-arm64.tar.gz user@vela.local
     ```
 
-   Pour le système 32 bits, remplace `arm64` par `armhf` dans les noms de fichier et ajoute `--arch armhf` aux deux commandes. Un alias défini dans ta configuration OpenSSH peut remplacer `utilisateur@vela.local`. Utilise `python3` sur les systèmes où `python` est absent.
+   For a 32-bit OS, change `arm64` to `armhf` in both filenames and append `--arch armhf` to both commands. You can substitute an OpenSSH host alias for `user@vela.local`. Use `python3` if your system has no `python` command.
 
-Le déploiement refuse d’arrêter une capture ou un service encore en mode réel. Il remplace l’application dans `/opt/scanner-pi` et l’unité systemd, conserve `/etc/scanner-pi.env` et laisse les scans dans `/var/lib/scanner-pi`. En cas d’échec, consulte `sudo journalctl -u scanner-pi -n 60 --no-pager`. Le retour à une version précédente se fait en redéployant le kit conservé.
+Deployment refuses to stop an active scan or a service still running in hardware mode. It replaces the app in `/opt/scanner-pi` and the systemd unit, preserves `/etc/scanner-pi.env` and leaves scans in `/var/lib/scanner-pi`. If installation fails, check `sudo journalctl -u scanner-pi -n 60 --no-pager`. To roll back, deploy the previous kit.
 
-## Ouvrir l’interface
+## Open the interface
 
-Depuis le PC, remplace `utilisateur` par ton compte. Vérifie l’empreinte de la clé SSH du Pi lors de la première connexion. Tu peux la comparer à `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` sur le Pi.
+On the PC, replace `user` with your account name. On the first connection, check the Pi’s SSH host key fingerprint. Compare it with the output of `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the Pi.
 
-    ssh -L 8787:127.0.0.1:8787 utilisateur@vela.local
+    ssh -L 8787:127.0.0.1:8787 user@vela.local
 
-Dans cette session sur le Pi, vérifie le service.
+In the resulting SSH session, check the service and API.
 
     systemctl is-active scanner-pi
     curl -fsS http://127.0.0.1:8787/api/status
 
-Le service doit répondre `active`, l’API doit indiquer `"simulation":true` et `"state":"idle"`. Laisse le tunnel SSH ouvert et consulte [Vela local](http://127.0.0.1:8787/) sur le PC. Si le port local est occupé, remplace le premier `8787` par `8788` et utilise le port 8788 dans le navigateur. Lance **Low** et vérifie les 16 positions simulées.
+The service should report `active`. Look for `"simulation":true` and `"state":"idle"` in the API response. Keep the tunnel open and visit [Vela](http://127.0.0.1:8787/) on the PC. If the local port is in use, replace the first `8787` with `8788` and open port 8788 in the browser. Run **Low** and check for 16 simulated positions.
 
-L’API Rust et le site Blazor partagent le même accès local. Pour un téléphone ou une connexion distante, installe et authentifie Tailscale séparément sur le Pi. Suis ensuite les instructions de [Tailscale Serve et de calibration](../logiciel/LIRE-MOI.md). Aucun jeton Tailscale, mot de passe Wi-Fi ou clé SSH privée ne doit être ajouté au dépôt ou à l’artefact.
+The Rust API and Blazor app share one local address. For phone or remote access, install Tailscale separately on the Pi, sign in and follow the [Tailscale Serve and hardware setup instructions](../logiciel/LIRE-MOI.md). Keep Tailscale tokens, Wi-Fi passwords and private SSH keys out of the repository and release artifacts.
 
-## Compiler depuis les sources
+## Set up camera calibration
 
-Le [guide du logiciel](../logiciel/LIRE-MOI.md#kit-pour-le-pi-depuis-linux) détaille les dépendances et la compilation croisée des deux kits. L’installation utilise ensuite la même procédure.
+Follow the [calibration guide](Calibration.md) after testing the hardware and pairing a compatible PC node. Calibration requires a real camera and a fixed lens position. Edit `/etc/scanner-pi.env` and set `SCANNER_LENS_POSITION` to a value you have tested for sharpness. For example, `SCANNER_LENS_POSITION=4.0` requests 4 dioptres. Set `SCANNER_FULL_RES` to the resolution you will use for scanning, then restart the service while idle.
+
+The Pi uses the same focus setting for the checkerboard and scans. Changing the focus or resolution makes the stored profile incompatible. Start a new calibration series after either change. Existing scans keep their own profiles. Without `SCANNER_LENS_POSITION`, scans use the camera’s default focus mode and guided calibration stays unavailable.
+
+## Build from source
+
+The [software guide](../logiciel/LIRE-MOI.md#build-the-pi-kit-on-linux) lists the dependencies and cross-compilation steps for both kits. Use the same installation instructions after building.

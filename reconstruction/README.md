@@ -1,58 +1,107 @@
-# Reconstruction optionnelle sur GPU NVIDIA
+# Reconstruct a Vela scan
 
-Le Pi capture les photos. Sur le PC ou une machine Linux distante, le programme Rust `vela-reconstruct` pilote [COLMAP](https://colmap.github.io/cli.html) à partir d'un dossier local. Il se compile avec rustc seul. Ce guide concerne le traitement manuel.
+Use `vela-reconstruct` to process a folder of photos on a Windows or Linux PC. The Rust executable runs [COLMAP](https://colmap.github.io/cli.html) locally. Its default mode needs neither a Pi connection nor a Python installation. To start jobs from the scanner interface and send the mesh back to the Pi, use the [PC node](../docs/Noeud.md).
 
-Pour demander un calcul depuis Blazor, suivre le [guide du nœud PC](../docs/Noeud.md). Le second programme `vela-node`, compilé avec Cargo, interroge le Pi et transfère uniquement les photos des travaux demandés. Il renvoie le PLY à l'interface.
+## Install
 
-## Préparer un scan
+Download the [Windows x64](https://github.com/Hantse/vela/releases/latest/download/vela-node-windows-x64.zip) or [Linux x64](https://github.com/Hantse/vela/releases/latest/download/vela-node-linux-x64.zip) package and extract it. For a native installation, install [COLMAP with CUDA](https://colmap.github.io/install.html). Check that `colmap -h` lists `patch_match_stereo` and `poisson_mesher`. If COLMAP is outside your PATH, set `VELA_COLMAP` to its executable.
 
-1. Télécharger le ZIP d'un scan réel du Pi puis l'extraire. Le dossier d'entrée doit contenir directement les JPG ou JPEG d'un seul scan. Les fichiers cachés, sous-dossiers et autres extensions sont ignorés.
-2. Pour un premier essai, utiliser le profil High et un objet mat à surface texturée. Garder la même résolution et si possible le même réglage de mise au point. Le programme suppose un étalonnage commun. Contrôler que les vues successives se recouvrent.
-3. Sur un plateau tournant, le décor fixe peut être plus facile à reconnaître que l'objet. Préparer en dehors du scan un [masque par photo](https://colmap.github.io/faq.html), de même taille, noir sur le fond et blanc sur l'objet. Pour `image_0001.jpg`, utiliser `image_0001.jpg.png`. Les masques écartent des points lors de l'extraction des caractéristiques. Des éléments du plateau ou du fond peuvent encore apparaître dans le résultat dense. L'outil ne fabrique pas ces masques.
+To build both Rust executables from the repository root, run the following command with Rust 1.86 or newer.
 
-## Vérification légère sans Docker ni GPU
-
-Depuis ce dossier, avec Rust installé, par exemple sous PowerShell, en adaptant les chemins. Le mode à blanc vérifie la liste de fichiers et les destinations puis affiche les commandes prévues. Il ne valide ni le contenu des images ni l'installation de COLMAP.
-
-```powershell
-rustc --edition 2021 -D warnings main.rs -o "$env:TEMP\vela-reconstruct.exe"
-& "$env:TEMP\vela-reconstruct.exe" --help
-& "$env:TEMP\vela-reconstruct.exe" D:\Scans\objet D:\Scans\resultat-01 --masks D:\Scans\masques --dry-run
+```sh
+cargo build --locked --release --manifest-path reconstruction/Cargo.toml --bins
 ```
 
-## Essai local sous Windows avec une RTX 3060 de 12 Go
+With the default Cargo configuration, the binaries are in `reconstruction/target/release`. On Linux, run `chmod +x vela-reconstruct vela-node` after extracting a release archive.
 
-Utiliser des conteneurs Linux dans [Docker Desktop avec WSL 2 et les pilotes NVIDIA compatibles](https://docs.docker.com/desktop/features/gpu/). Vérifier au préalable que le disque des images Docker dispose de suffisamment d'espace. Un répertoire de résultats sur D ne déplace pas le stockage interne de Docker. L'[image COLMAP officielle](https://hub.docker.com/r/colmap/colmap/tags) épinglée à `20261109.9263` cible Linux amd64 et représente déjà plusieurs Go compressés. Les fichiers intermédiaires peuvent demander bien davantage d'espace.
+## Prepare the photos
 
-Préparer `D:\Scans\objet`, `D:\Scans\masques` et un répertoire de sortie parent `D:\Scans\resultats` accessible en écriture. Lancer ces commandes depuis le dossier contenant le Dockerfile.
+1. Download and extract one completed physical scan. Point the program at the folder containing its JPG or JPEG files. It skips nested folders, dotfiles and other extensions.
+2. Start with the High profile and a matte object with a textured surface. Keep the resolution and focus fixed. Look for useful surface details shared by successive views.
+3. On a turntable, features in a stationary background can dominate matching. For better control, supply one [mask](https://colmap.github.io/faq.html) per image in a separate folder. Make each PNG the same size as its photo. Use white for the subject and black for the background. Name the mask for `image_0001.jpg` exactly `image_0001.jpg.png`. Masks affect feature extraction. Background fragments can still remain in the dense mesh.
+
+## Run locally
+
+Open PowerShell in the folder containing the executables. Replace the sample paths. The parent of the output folder must already exist. Use a fresh output name for every attempt, including retries.
+
+```powershell
+.\vela-reconstruct.exe --help
+.\vela-reconstruct.exe D:\Scans\object D:\Scans\run-01 --masks D:\Scans\masks --dry-run
+.\vela-reconstruct.exe D:\Scans\object D:\Scans\run-01 --masks D:\Scans\masks
+```
+
+Omit `--masks D:\Scans\masks` if no masks are available. On Linux, use `./vela-reconstruct` with local paths. A dry run lists commands and checks the requested inputs and destinations without creating output. It does not test the installed GPU stack or evaluate image quality.
+
+COLMAP compares all image pairs, so a 648-photo job can take considerably longer than a 120-photo job. Vela selects the sparse model with the most registered views and limits the long edge to 2,000 pixels for dense reconstruction. If few photos register, inspect overlap, focus and masks before increasing the photo count.
+
+| File | Contents |
+| --- | --- |
+| `fused.ply` | Dense point cloud in reconstruction units |
+| `mesh.ply` | Poisson surface in reconstruction units |
+| `mesh-mm.ply` | Surface scaled in millimetres, only after successful marker verification |
+| `mesh-mm.json` | Measured scale factor, reference distance and accepted markers for a successful metric run |
+
+Inspect the mesh for holes, filled-in surfaces and background fragments. Verify a known dimension before using a mesh to design mating parts.
+
+## Optional camera profile and millimetre scale
+
+See the [calibration guide](../docs/Calibration.md) for the printable targets, camera settings and measurement procedure. Calculating an optical profile or scaling a mesh uses Python 3.11+ with OpenCV. Applying an existing profile without requesting scale only needs the Rust executable and COLMAP.
+
+For a native setup, run the following in the directory containing `requirements-metric.txt` and `metric.py` from the same Vela release. In a source checkout this is `reconstruction/`. Use an isolated environment and point the executable at the trusted script.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-metric.txt
+$env:VELA_PYTHON = (Resolve-Path .\.venv\Scripts\python.exe).Path
+$env:VELA_METRIC_SCRIPT = (Resolve-Path .\metric.py).Path
+```
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements-metric.txt
+export VELA_PYTHON="$PWD/.venv/bin/python"
+export VELA_METRIC_SCRIPT="$PWD/metric.py"
+```
+
+The executable looks for `metric.py` beside itself by default. It uses `python` on Windows and `python3` on Linux unless you set `VELA_PYTHON`. Only use a script you trust. Keep these environment variables when returning to the executable folder.
+
+1. Take 12 to 24 different photos of the checkerboard. Store them as lowercase `.jpg` files in a separate folder. Measure a printed square and use the actual image dimensions. The example uses a 16 mm square and 2328 × 1748 photos.
+2. For metric output, put the scale target on the turntable during the object scan. Measure the centre-to-centre distance between opposite markers. Replace 140 with the measured distance in millimetres. Vela accepts 130–150 mm.
+3. Run the following in the executable folder. Skip the first command if you have the matching Vela profile already.
+
+```powershell
+.\vela-reconstruct.exe calibrate D:\Scans\board D:\Scans\profile.json --square-mm 16 --width 2328 --height 1748
+.\vela-reconstruct.exe D:\Scans\object D:\Scans\run-02 --calibration D:\Scans\profile.json --reference-mm 140
+```
+
+Omit `--reference-mm 140` to use fixed intrinsics without assigning a physical scale. The profile stores the eight [COLMAP OPENCV parameters](https://colmap.github.io/faq.html) in the order `fx, fy, cx, cy, k1, k2, p1, p2`. Vela converts the principal point convention during calibration. Do not shift it a second time. Recalibrate whenever focus, resolution or the lens changes.
+
+For scale recovery Vela exports the selected camera poses and triangulates printed markers from the original photos. If validation fails, the process exits with an error. Any `mesh.ply` left on disk is still in arbitrary units.
+
+## Docker and NVIDIA
+
+The [Dockerfile](Dockerfile) targets Linux amd64 and pins the [COLMAP image](https://hub.docker.com/r/colmap/colmap/tags) by digest. On Windows, use [Docker Desktop with WSL 2 GPU support](https://docs.docker.com/desktop/features/gpu/). Allow several GB for the image and additional workspace for intermediate results. Moving scan output to another drive does not move Docker's own storage.
+
+From `reconstruction/` in a source checkout, use the following PowerShell commands. Create the parent folder `D:\Scans\results` first.
 
 ```powershell
 docker build --platform linux/amd64 -t vela-reconstruct:local .
 docker run --rm --gpus all --entrypoint nvidia-smi vela-reconstruct:local
 docker run --rm --gpus all --network none `
-  --mount "type=bind,src=D:\Scans\objet,dst=/scan,readonly" `
-  --mount "type=bind,src=D:\Scans\masques,dst=/masques,readonly" `
-  --mount "type=bind,src=D:\Scans\resultats,dst=/sortie" `
-  vela-reconstruct:local /scan /sortie/essai-01 --masks /masques --dry-run
+  --mount "type=bind,src=D:\Scans\object,dst=/scan,readonly" `
+  --mount "type=bind,src=D:\Scans\masks,dst=/masks,readonly" `
+  --mount "type=bind,src=D:\Scans\results,dst=/out" `
+  vela-reconstruct:local /scan /out/run-01 --masks /masks --dry-run
 ```
 
-Retirer `--dry-run` pour calculer. Sans masques, retirer à la fois le montage des masques et `--masks /masques`. Chaque essai doit porter un nom neuf, y compris après un échec. Les fichiers intermédiaires sont conservés pour diagnostic. Sous Linux, donner au compte UID 10001 l'accès au dossier des résultats ou ajouter `--user "$(id -u):$(id -g)"` à la commande Docker.
+Remove `--dry-run` to calculate. Without masks, remove both the mask mount and `--masks /masks`. On Linux, grant UID 10001 write access to the output directory or add `--user "$(id -u):$(id -g)"` before the image name.
 
-COLMAP compare toutes les paires de vues. Le coût augmente vite avec 648 images. Rust retient le modèle avec le plus de vues enregistrées et limite le grand côté à 2 000 pixels pour la partie dense. Surveiller le nombre de vues effectivement retenues. Une forte perte de vues justifie de revoir le scan et les masques.
+## Remote GPU option
 
-- `fused.ply` contient le nuage de points dense.
-- `mesh.ply` contient le maillage de Poisson. Contrôler fond, trous, surfaces inventées et échelle dans un éditeur 3D. Une longueur de référence dans le scan est nécessaire pour retrouver des dimensions métriques.
-
-## Utilisation distante envisagée
-
-La même image Linux peut être distribuée via un registre comme GHCR. Le contexte de construction se limite aux fichiers du programme. Garder les images, masques, reconstructions et secrets hors du dépôt et du registre. Vérifier les licences de redistribution des dépendances GPU avant toute publication.
-
-Sur [Vast.ai](https://docs.vast.ai/guides/templates/advanced-setup), choisir une machine NVIDIA compatible et un modèle de lancement acceptant l'image personnalisée. Prévoir un volume inscriptible et une méthode privée pour transférer le scan. Vérifier comment le modèle gère le point d'entrée de l'image. Depuis un environnement interactif où les données sont déjà accessibles, exécuter par exemple la commande suivante.
+The same image can run on a compatible NVIDIA instance such as [Vast.ai](https://docs.vast.ai/guides/templates/advanced-setup). Use a private transfer method for the selected scan and masks. Check how the template handles entrypoints and mount a writable results volume. Once files are available inside the container, an interactive session can run the local CLI.
 
 ```sh
-/usr/local/bin/vela-reconstruct /workspace/scan /workspace/resultats/essai-01 --masks /workspace/masques
+/usr/local/bin/vela-reconstruct /workspace/scan /workspace/results/run-01 --masks /workspace/masks
 ```
 
-Récupérer les résultats avant de libérer l'instance et contrôler les éventuels frais de stockage. Le calcul à distance expose les données à un opérateur tiers. Privilégier l'exécution locale pour les scans sensibles.
-
-**État du prototype.** Compilation et orchestration testées avec des fichiers factices et une doublure locale de COLMAP. La construction de l'image, le traitement GPU de photos réelles et le lancement distant restent à tester.
+Keep images, masks, results and the Pi token out of Git and container registries. A remote operator may have access to data on the instance. Use local processing for sensitive scans. Download results before releasing rented compute and check any remaining storage charges.

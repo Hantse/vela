@@ -29,6 +29,7 @@ for path in ("index.html", "style.css", "site.js", "scene.js"):
     shutil.copyfile(SITE / path, OUT / path)
 for path in ("three.module.min.js", "three.core.min.js", "OrbitControls.js", "three-LICENSE.txt"):
     shutil.copyfile(VENDOR / path, ASSETS / path)
+shutil.copyfile(ROOT / "docs/vela-targets-a4.pdf", OUT / "vela-targets-a4.pdf")
 for path in ("Visite.html", "Nomenclature.csv", "Scanner.step", "LICENSE.md"):
     shutil.copyfile(ROOT / path, OUT / path)
 shutil.copytree(ROOT / "LICENSES", OUT / "LICENSES", dirs_exist_ok=True)
@@ -39,7 +40,7 @@ stls = sorted((ROOT / "STL").glob("*.stl"))
 with zipfile.ZipFile(OUT / "Vela.zip", "w", zipfile.ZIP_DEFLATED) as archive:
     for source in stls:
         shutil.copyfile(source, OUT / "STL" / source.name)
-    files = [*stls, *logos, ROOT / "Nomenclature.csv", ROOT / "LICENSE.md",
+    files = [*stls, *logos, SITE / 'assets/targets.svg', ROOT / "docs/vela-targets-a4.pdf", ROOT / "Nomenclature.csv", ROOT / "LICENSE.md",
              *sorted((ROOT / "LICENSES").glob("*.txt")),
              *(ROOT / n for n in ("plateau.py", "bras.py", "socle.py", "Scanner.py", "marque.py",
                        "elevation.py", "impression.py", "requirements.txt")),

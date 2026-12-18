@@ -1,4 +1,5 @@
 use crate::{
+    calibration::{LensProfile, Store},
     camera::{self, check, wait},
     motion::{Axis, Motors, PAR_DEGRE_BRAS},
     profile::Profile,
@@ -19,6 +20,7 @@ pub struct Config {
     pub data: PathBuf,
     pub real: bool,
     pub full_res: bool,
+    pub focus: Option<f64>,
     pub reverse_arm: bool,
     pub reverse_table: bool,
 }
@@ -30,6 +32,7 @@ pub struct Settings {
     pub settle_ms: u32,
     pub simulation: bool,
     pub confirmed: bool,
+    pub reference_mm: Option<f64>,
 }
 
 #[derive(Clone, Serialize)]
@@ -57,6 +60,12 @@ pub struct Status {
     #[serde(flatten)]
     timer: Timer,
     pub full_res: bool,
+    pub focus: Option<f64>,
+    #[serde(rename = "cameraCalibrated")]
+    pub calibrated: bool,
+    pub reference_mm: Option<f64>,
+    #[serde(skip)]
+    pub lens_profile: Option<LensProfile>,
 }
 
 impl Status {
@@ -83,6 +92,10 @@ impl Status {
             step: 0,
             timer: Timer::idle(Calibration::default()),
             full_res: false,
+            focus: None,
+            calibrated: false,
+            reference_mm: None,
+            lens_profile: None,
         }
     }
 
@@ -103,6 +116,7 @@ pub struct Scanner {
     pub shutdown: Arc<AtomicBool>,
     status: Mutex<Status>,
     pub stop: Arc<AtomicBool>,
+    pub calibration: Mutex<Store>,
 }
 
 pub fn filename(n: u32) -> String {
@@ -110,16 +124,24 @@ pub fn filename(n: u32) -> String {
 }
 
 impl Scanner {
-    pub fn new(config: Config, shutdown: Arc<AtomicBool>, stop: Arc<AtomicBool>) -> Self {
+    pub fn new(
+        config: Config,
+        shutdown: Arc<AtomicBool>,
+        stop: Arc<AtomicBool>,
+    ) -> Result<Self, String> {
         let mut idle = Status::idle(!config.real);
         idle.timer = Timer::idle(Calibration::load(&config.data, config.full_res));
+        idle.full_res = config.full_res;
+        idle.focus = config.focus;
+        let calibration = Mutex::new(Store::load(&config.data)?);
         let status = Mutex::new(idle);
-        Self {
+        Ok(Self {
             config,
             shutdown,
             status,
             stop,
-        }
+            calibration,
+        })
     }
 
     fn lock(&self) -> MutexGuard<'_, Status> {
@@ -141,6 +163,11 @@ impl Scanner {
     }
     // Réservation et changement de mode sous le même verrou, même avec deux navigateurs.
     pub fn reserve(&self, settings: Settings) -> Result<Status, &'static str> {
+        // Ordre unique des verrous pour les deux usages de la caméra.
+        let calibration = self.calibration.lock().unwrap_or_else(|e| e.into_inner());
+        if calibration.capturing {
+            return Err("Une photo de calibration est en cours.");
+        }
         let mut s = self.lock();
         if s.busy() {
             return Err("Un scan est déjà en cours.");
@@ -153,6 +180,19 @@ impl Scanner {
         }
         if !(300..=5000).contains(&settings.settle_ms) {
             return Err("Stabilisation attendue entre 300 et 5 000 ms.");
+        }
+        let lens_profile = calibration.compatible(&self.config).cloned();
+        if let Some(mm) = settings.reference_mm {
+            if !(130.0..=150.0).contains(&mm) {
+                return Err(
+                    "La distance mesurée sur le disque doit être comprise entre 130 et 150 mm.",
+                );
+            }
+            if lens_profile.is_none() {
+                return Err(
+                    "Une calibration compatible est nécessaire pour le disque de référence.",
+                );
+            }
         }
         self.stop.store(false, Ordering::Release);
         if self.shutdown.load(Ordering::Acquire) {
@@ -176,6 +216,10 @@ impl Scanner {
             step: p.step(),
             timer: s.timer.begin(p, settings.settle_ms, settings.simulation),
             full_res: self.config.full_res,
+            focus: self.config.focus,
+            reference_mm: settings.reference_mm,
+            calibrated: lens_profile.is_some(),
+            lens_profile,
             ..Status::idle(settings.simulation)
         };
         Ok(s.clone())
@@ -186,6 +230,9 @@ impl Scanner {
         let created = fs::create_dir(&dir);
         let result = match &created {
             Ok(()) => std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                if let Some(profile) = &initial.lens_profile {
+                    profile.save(&dir)?;
+                }
                 initial.persist(&dir)?;
                 self.shoot(&dir, &initial)
             }))
@@ -241,7 +288,7 @@ impl Scanner {
             {
                 return Err("Espace libre insuffisant sur le Pi pour ce profil.".into());
             }
-            camera::capture(dir, None, cfg.full_res, &self.stop)?;
+            camera::capture(dir, None, cfg.full_res, cfg.focus, &self.stop)?;
             self.lock().timer.captured();
         }
         check(&self.stop)?;
@@ -302,7 +349,7 @@ impl Scanner {
                     if fs2::available_space(dir).map_err(|e| e.to_string())? < 128 * 1024 * 1024 {
                         return Err("Capture interrompue. Espace libre inférieur à 128 Mio.".into());
                     }
-                    camera::capture(dir, Some(&file), cfg.full_res, &self.stop)?;
+                    camera::capture(dir, Some(&file), cfg.full_res, cfg.focus, &self.stop)?;
                 } else {
                     wait(55, &self.stop)?;
                 }
@@ -345,12 +392,14 @@ mod tests {
                 data: std::env::temp_dir(),
                 real: false,
                 full_res: false,
+                focus: None,
                 reverse_arm: false,
                 reverse_table: false,
             },
             Arc::default(),
             Arc::default(),
         )
+        .unwrap()
     }
     fn settings() -> Settings {
         Settings {
@@ -358,8 +407,47 @@ mod tests {
             settle_ms: 1000,
             confirmed: true,
             simulation: true,
+            reference_mm: None,
         }
     }
+    #[test]
+    fn camera_reservation_and_simulation_do_not_allow_metric_scans() {
+        let scanner = simulated();
+        let old = r#"{"profile":"low","settleMs":1000,"confirmed":true,"simulation":true}"#;
+        let legacy: Settings = serde_json::from_str(old).unwrap();
+        assert_eq!(legacy.reference_mm, None);
+        scanner.calibration.lock().unwrap().capturing = true;
+        assert!(scanner.reserve(settings()).is_err());
+        scanner.calibration.lock().unwrap().capturing = false;
+        assert!(
+            scanner
+                .reserve(Settings {
+                    reference_mm: Some(140.0),
+                    ..settings()
+                })
+                .is_err()
+        );
+        assert!(!scanner.reserve(legacy).unwrap().calibrated);
+    }
+
+    #[test]
+    fn camera_profile_does_not_shadow_the_timing_calibration_in_history() {
+        let s = simulated();
+        let mut scan = s.reserve(settings()).unwrap();
+        scan.calibrated = true;
+        let bytes = serde_json::to_vec(&scan).unwrap();
+        let entry: crate::archive::Entry = serde_json::from_slice(&bytes).unwrap();
+        assert!(entry.calibrated);
+        let mut old: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        old.as_object_mut().unwrap().remove("cameraCalibrated");
+        old["calibrated"] = true.into();
+        assert!(
+            !serde_json::from_value::<crate::archive::Entry>(old)
+                .unwrap()
+                .calibrated
+        );
+    }
+
     #[test]
     fn one_scan_at_a_time() {
         let s = simulated();

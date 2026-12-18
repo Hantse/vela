@@ -1,16 +1,16 @@
-# Le logo Vela
+# The Vela mark
 
 ![Vela](logo/vela-gravure.svg)
 
-Deux voiles forment le V et trois étoiles en marquent les extrémités. Le motif évoque la constellation des Voiles. La position des étoiles est stylisée.
+Two sails form a V, with three stylised stars at the tips. The mark takes its name from Vela, the constellation of the Sails.
 
-- [Logo et lettrage](logo/vela-gravure.svg) dans un cadre de 53,46 × 16,50 mm.
-- [Symbole seul](logo/vela-symbole.svg) dans un cadre de 16,50 × 16,50 mm.
+- [Full wordmark](logo/vela-gravure.svg) on a 53.46 × 16.50 mm canvas.
+- [Symbol](logo/vela-symbole.svg) on a 16.50 × 16.50 mm canvas.
 
-Les deux SVG utilisent des contours fermés et ne demandent aucune police. Pour une impression 3D, la [cuve S01](../STL/S01_Cuve.stl) intègre déjà la gravure. Si tu as une cuve Vela lisse de même géométrie, tu peux la conserver. Seule S01 est à réimprimer pour obtenir le motif.
+Both SVG files use closed paths and require no fonts. [Housing S01](../STL/S01_Cuve.stl) includes the engraving. An earlier unmarked Vela housing with the same geometry remains compatible. Only S01 changes.
 
-![Logo sur la face avant du socle](gravure.png)
+![Engraving on the front of the housing](gravure.png)
 
-Le dessin est projeté sur la face avant de la cuve, côté −Y, à 62 mm sous le dessus du plateau. La gravure suit le rayon du socle à 0,60 mm de profondeur, avec 2,40 mm de paroi résiduelle nominale. Contrôle les détails dans l’aperçu du trancheur avant impression.
+The lettering sits on the front face (−Y), 62 mm below the turntable surface. The recess follows the housing radius at a constant 0.60 mm depth, leaving a nominal wall thickness of 2.40 mm. Inspect the details in the slicer before printing.
 
-Le dessin source se trouve dans [marque.py](../marque.py). Exécuter `python marque.py` pour produire les SVG de fabrication, de l’application et du site. Pour régénérer le modèle, suivre le [guide des exports](../README.md#régénérer-les-fichiers). Pour une version lisse, passer `profondeur=0` à l’appel de `graver` dans [socle.py](../socle.py) avant de refaire les exports.
+Edit [marque.py](../marque.py) and run `python marque.py` to regenerate the manufacturing, website and app SVGs. Follow the [export guide](../README.md#regenerate-and-verify-the-design) for the mechanical model. For a plain housing, pass `profondeur=0` to `graver` in [socle.py](../socle.py) before exporting.

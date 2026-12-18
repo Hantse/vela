@@ -1,9 +1,13 @@
 //! File d'attente d'un seul travail, conservée en mémoire. Seul le PLY terminé est publié.
-use crate::{ApiError, Code, Shared, archive, error};
+use crate::{
+    ApiError, Code, Shared, archive,
+    calibration::{self, LensProfile, Session},
+    error,
+};
 use axum::{
     Extension, Json, Router,
     body::Body,
-    extract::{Path, State},
+    extract::{Path, State, rejection::JsonRejection},
     http::{HeaderMap, header},
     routing::{get, post},
 };
@@ -19,11 +23,11 @@ use subtle::ConstantTimeEq;
 use tokio::io::AsyncWriteExt;
 use tokio_stream::StreamExt;
 
-type Queue = Arc<Broker>;
+pub type Queue = Arc<Broker>;
 const MAX_MESH: u64 = 256 * 1024 * 1024;
 const STALE: Duration = Duration::from_secs(120);
 
-struct Broker {
+pub struct Broker {
     token: Option<String>,
     job: Mutex<Job>,
 }
@@ -37,6 +41,9 @@ struct Job {
     message: &'static str,
     seen: Option<Instant>,
     heartbeat: Option<Instant>,
+    board: Option<(f64, u32, u32)>,
+    calibration: Option<LensProfile>,
+    reference_mm: Option<f64>,
 }
 
 impl Job {
@@ -63,10 +70,50 @@ impl Job {
     }
 }
 impl Broker {
+    pub fn enabled(&self) -> bool {
+        self.token.is_some()
+    }
+    pub fn calibration_status(&self, id: &str, count: u32) -> Option<(&'static str, &'static str)> {
+        let job = self.lock();
+        (job.board.is_some() && job.id == id && job.count == count)
+            .then_some((job.state, job.message))
+    }
+    pub fn cancel_calibration(&self) {
+        let mut job = self.lock();
+        if job.board.is_some() {
+            *job = Job {
+                state: "idle",
+                seen: job.seen,
+                ..Job::default()
+            };
+        }
+    }
+    pub fn enqueue_calibration(&self, c: &Session, square_mm: f64) -> Result<(), ApiError> {
+        if !self.enabled() {
+            return Err(error(
+                Code::SERVICE_UNAVAILABLE,
+                "Nœud de calcul non configuré.",
+            ));
+        }
+        let mut job = self.lock();
+        if job.active() {
+            return Err(error(Code::CONFLICT, "Un calcul est déjà en cours."));
+        }
+        *job = Job {
+            id: c.id.clone(),
+            count: c.count,
+            state: "queued",
+            board: Some((square_mm, c.width, c.height)),
+            message: "En attente du nœud.",
+            seen: job.seen,
+            ..Job::default()
+        };
+        Ok(())
+    }
     fn lock(&self) -> MutexGuard<'_, Job> {
         let mut j = self.job.lock().unwrap_or_else(|e| e.into_inner());
         if j.state == "running" && j.heartbeat.is_none_or(|t| t.elapsed() > STALE) {
-            j.fail("Nœud déconnecté. Relance la reconstruction.");
+            j.fail("Nœud déconnecté. Relance le calcul.");
         }
         j
     }
@@ -75,10 +122,12 @@ impl Broker {
             "enabled": self.token.is_some(),
             "online": j.seen.is_some_and(|t|t.elapsed()<Duration::from_secs(45)),
             "scanId": j.id,
+            "kind": if j.board.is_some() {"calibration"} else {"scan"},
+            "metric": j.state=="completed" && j.reference_mm.is_some(),
             "state":j.state,
             "progress":j.progress,
             "message":j.message,
-            "download": if j.state=="completed" {format!("api/scans/{}/mesh.ply",j.id)} else {String::new()}
+            "download": if j.state=="completed" && j.board.is_none() {format!("api/scans/{}/mesh.ply",j.id)} else {String::new()}
         }))
     }
     fn authorize(&self, h: &HeaderMap) -> Result<(), ApiError> {
@@ -110,12 +159,14 @@ pub fn routes() -> Result<Router<Shared>, String> {
         }),
     });
     Ok(Router::new()
+        .merge(calibration::routes())
         .route("/reconstruction", get(status))
         .route("/reconstruction/{id}", post(enqueue))
         .route("/reconstruction/{id}/cancel", post(cancel))
         .route("/node/claim", post(claim))
         .route("/node/progress", post(update))
         .route("/node/mesh", post(upload))
+        .route("/node/calibration", post(profile))
         .layer(Extension(broker)))
 }
 
@@ -146,6 +197,17 @@ async fn enqueue(
     if entry.simulation || entry.state != "completed" || entry.taken != entry.total {
         return Err(error(Code::CONFLICT, "Sélectionne un scan réel terminé."));
     }
+    if entry
+        .reference_mm
+        .is_some_and(|mm| !(130.0..=150.0).contains(&mm))
+    {
+        return Err(error(Code::CONFLICT, "Référence du scan incorrecte."));
+    }
+    let calibration = LensProfile::for_scan(
+        &s.config.data.join(&id),
+        entry.calibrated || entry.reference_mm.is_some(),
+        entry.full_res,
+    )?;
     let mut job = q.lock();
     if job.active() {
         return Err(error(
@@ -159,6 +221,8 @@ async fn enqueue(
     *job = Job {
         id,
         count: entry.taken,
+        calibration,
+        reference_mm: entry.reference_mm,
         state: "queued",
         message: "En attente du nœud.",
         seen: job.seen,
@@ -186,6 +250,13 @@ async fn claim(Extension(q): Extension<Queue>, h: HeaderMap) -> Result<Json<Valu
     if j.state != "queued" {
         return Ok(Json(Value::Null));
     }
+    if (j.board.is_some() || j.calibration.is_some())
+        && h.get("x-vela-protocol").is_none_or(|v| v != "2")
+    {
+        j.message =
+            "Ce calcul nécessite un nœud Vela compatible avec la calibration (protocole 2).";
+        return Ok(Json(Value::Null));
+    }
     let mut bytes = [0; 16];
     getrandom::getrandom(&mut bytes)
         .map_err(|_| error(Code::INTERNAL_SERVER_ERROR, "Attribution impossible."))?;
@@ -193,7 +264,40 @@ async fn claim(Extension(q): Extension<Queue>, h: HeaderMap) -> Result<Json<Valu
     j.heartbeat = j.seen;
     j.state = "running";
     j.message = "Transfert des photos.";
-    Ok(Json(json!({"scanId":j.id,"count":j.count,"job":j.lease})))
+    Ok(Json(if let Some((square, width, height)) = j.board {
+        json!({"kind":"calibration","scanId":j.id,"count":j.count,"job":j.lease,
+                "squareMm":square,"width":width,"height":height})
+    } else {
+        json!({"kind":"scan","scanId":j.id,"count":j.count,"job":j.lease,
+                "calibration":j.calibration,"referenceMm":j.reference_mm})
+    }))
+}
+
+async fn profile(
+    State(s): State<Shared>,
+    Extension(q): Extension<Queue>,
+    h: HeaderMap,
+    body: Result<Json<LensProfile>, JsonRejection>,
+) -> Result<Code, ApiError> {
+    q.authorize(&h)?;
+    let mut store = s.calibration.lock().unwrap_or_else(|e| e.into_inner());
+    let mut j = q.lock();
+    j.check(&h)?;
+    if j.board.is_none() {
+        return Err(error(Code::CONFLICT, "Ce travail attend un maillage."));
+    }
+    let result = body
+        .map_err(|_| error(Code::BAD_REQUEST, "Profil de caméra illisible."))
+        .and_then(|Json(model)| store.complete(&s.config, &j.id, j.count, model));
+    if let Err(e) = result {
+        j.fail("Profil optique refusé ou enregistrement impossible. Vérifie les photos et le stockage.");
+        return Err(e);
+    }
+    j.state = "completed";
+    j.lease.clear();
+    j.progress = 100;
+    j.message = "Profil optique actif pour les prochains scans.";
+    Ok(Code::CREATED)
 }
 
 #[derive(Deserialize)]
@@ -210,6 +314,16 @@ async fn update(
     let mut j = q.lock();
     j.check(&h)?;
     let message = match r.stage.as_str() {
+        "calibration" => "Détection du damier et calcul du profil.",
+        "scale" => "Contrôle de la référence et mise à l’échelle.",
+        "calibration_error" | "scale_error" | "dependency_error" => {
+            j.fail(match r.stage.as_str() {
+                "calibration_error"=>"Calibration refusée. Vérifie le damier, la netteté et les angles de prise de vue.",
+                "scale_error"=>"Référence non vérifiée. Aucun maillage en millimètres n’a été publié.",
+                _=>"Dépendance manquante sur le nœud. Consulte son journal.",
+            });
+            return Ok(Code::NO_CONTENT);
+        }
         "photos" => "Transfert des photos.",
         "feature_extractor" => "Détection des points caractéristiques.",
         "exhaustive_matcher" => "Appariement des vues.",
@@ -287,6 +401,19 @@ async fn upload(
     let (dir, path) = {
         let mut j = q.lock();
         j.check(&h)?;
+        if j.board.is_some() {
+            return Err(error(
+                Code::CONFLICT,
+                "Ce travail attend un profil de caméra.",
+            ));
+        }
+        let units = h.get("x-vela-units");
+        if (j.reference_mm.is_some() && units.is_none_or(|v| v != "mm"))
+            || (j.reference_mm.is_none() && units.is_some_and(|v| v == "mm"))
+        {
+            j.fail("Unités du maillage incompatibles avec la référence demandée.");
+            return Err(error(Code::CONFLICT, j.message));
+        }
         let dir = s.config.data.join(&j.id);
         let path = dir.join(format!(".mesh-{}.part", j.lease));
         (dir, path)
@@ -339,7 +466,14 @@ async fn upload(
     drop(file);
     let mut j = q.lock();
     j.check(&h)?;
-    fs::hard_link(&temp.0, dir.join("mesh.ply")).map_err(|_| fail())?;
+    let mesh = dir.join("mesh.ply");
+    fs::hard_link(&temp.0, &mesh).map_err(|_| fail())?;
+    if let Some(mm) = j.reference_mm {
+        if fs::write(dir.join("mesh.mm"), mm.to_string()).is_err() {
+            let _ = fs::remove_file(mesh);
+            return Err(fail());
+        }
+    }
     j.state = "completed";
     j.lease.clear();
     j.progress = 100;
@@ -350,6 +484,158 @@ async fn upload(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{
+        profile::Profile,
+        scan::{Config, Scanner, Settings},
+    };
+
+    fn setup() -> (Shared, Queue, HeaderMap) {
+        let dir = env::temp_dir().join(format!(
+            "vela-optics-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir(&dir).unwrap();
+        let obj = json!({"session":{"id":"cal-123","width":2328,"height":1748,"focus":4.0,"count":12},"active":null});
+        fs::write(dir.join("calibration.json"), obj.to_string()).unwrap();
+        let s = Arc::new(
+            Scanner::new(
+                Config {
+                    data: dir,
+                    real: true,
+                    full_res: false,
+                    focus: Some(4.0),
+                    reverse_arm: false,
+                    reverse_table: false,
+                },
+                Arc::default(),
+                Arc::default(),
+            )
+            .unwrap(),
+        );
+        let q = Arc::new(Broker {
+            token: Some("test".into()),
+            job: Mutex::default(),
+        });
+        let mut h = HeaderMap::new();
+        h.insert(header::AUTHORIZATION, "Bearer test".parse().unwrap());
+        (s, q, h)
+    }
+
+    #[tokio::test]
+    async fn calibration_requires_v2_and_lease_and_is_saved_per_scan() {
+        let (s, q, mut h) = setup();
+        let session: Session = serde_json::from_value(
+            json!({"id":"cal-123","width":2328,"height":1748,"focus":4.0,"count":12}),
+        )
+        .unwrap();
+        q.enqueue_calibration(&session, 16.0).unwrap();
+        assert!(
+            claim(Extension(q.clone()), h.clone())
+                .await
+                .unwrap()
+                .0
+                .is_null()
+        );
+        h.insert("x-vela-protocol", "2".parse().unwrap());
+        let assignment = claim(Extension(q.clone()), h.clone()).await.unwrap().0;
+        assert_eq!(assignment["kind"], "calibration");
+        assert_eq!(assignment["squareMm"], 16.0);
+        let model: LensProfile = serde_json::from_value(json!({"width":2328,"height":1748,
+            "params":[1400,1401,1164,874,0.01,-0.01,0,0],"used":12,"rms":0.4}))
+        .unwrap();
+        assert!(
+            profile(
+                State(s.clone()),
+                Extension(q.clone()),
+                h.clone(),
+                Ok(Json(model.clone()))
+            )
+            .await
+            .is_err()
+        );
+        h.insert(
+            "x-vela-job",
+            assignment["job"].as_str().unwrap().parse().unwrap(),
+        );
+        assert_eq!(
+            profile(
+                State(s.clone()),
+                Extension(q.clone()),
+                h,
+                Ok(Json(model.clone()))
+            )
+            .await
+            .unwrap(),
+            Code::CREATED
+        );
+        assert!(q.view(&q.lock()).0["download"] == "");
+        let cfg = &s.config;
+        assert_eq!(
+            calibration::Store::load(&cfg.data).unwrap().compatible(cfg),
+            Some(&model)
+        );
+        let settings = |mm| Settings {
+            profile: Profile::Low,
+            settle_ms: 1000,
+            simulation: false,
+            confirmed: true,
+            reference_mm: Some(mm),
+        };
+        assert!(s.reserve(settings(151.0)).is_err());
+        let scan = s.reserve(settings(140.0)).unwrap();
+        assert_eq!(scan.lens_profile, Some(model.clone()));
+        let dir = cfg.data.join(&scan.id);
+        fs::create_dir(&dir).unwrap();
+        scan.lens_profile.unwrap().save(&dir).unwrap();
+        assert!(LensProfile::for_scan(&dir, true, Some(true)).is_err());
+        assert_eq!(
+            LensProfile::for_scan(&dir, true, Some(false)).unwrap(),
+            Some(model)
+        );
+        fs::remove_dir_all(&cfg.data).unwrap();
+    }
+
+    #[tokio::test]
+    async fn millimetres_require_both_a_reference_and_a_confirmation() {
+        for (reference, units, ok) in [
+            (Some(140.), true, true),
+            (Some(140.), false, false),
+            (None, true, false),
+            (None, false, true),
+        ] {
+            let (s, q, mut h) = setup();
+            let id = "scan-10";
+            let dir = s.config.data.join(id);
+            fs::create_dir(&dir).unwrap();
+            let meta = json!({"id":id,"startedAt":1,"simulation":false,"state":"completed","profile":"low",
+                "taken":16,"total":16,"referenceMm":reference,"metric":true});
+            fs::write(dir.join("manifest.json"), meta.to_string()).unwrap();
+            assert!(!archive::read(&dir).unwrap().metric);
+            *q.lock() = Job {
+                id: id.into(),
+                state: "running",
+                lease: "lease".into(),
+                heartbeat: Some(Instant::now()),
+                reference_mm: reference,
+                ..Job::default()
+            };
+            h.insert("x-vela-job", "lease".parse().unwrap());
+            if units {
+                h.insert("x-vela-units", "mm".parse().unwrap());
+            }
+            let mesh = "ply\nformat ascii 1.0\nelement vertex 3\nelement face 1\nend_header\n0 0 0\n1 0 0\n0 1 0\n3 0 1 2\n";
+            h.insert(header::CONTENT_LENGTH, mesh.len().into());
+            let res = upload(State(s.clone()), Extension(q.clone()), h, Body::from(mesh)).await;
+            assert_eq!(res.is_ok(), ok);
+            let entry = archive::read(&dir).unwrap();
+            assert_eq!(entry.metric, ok && units);
+            assert_eq!(entry.mesh.is_empty(), !ok);
+            fs::remove_dir_all(&s.config.data).unwrap();
+        }
+    }
     #[test]
     fn header_is_checked() {
         let data = b"ply\nformat ascii 1.0\nelement vertex 3\nelement face 1\nend_header\n";

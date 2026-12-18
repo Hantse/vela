@@ -1,23 +1,23 @@
-# Vela · Licences
+# Vela · Licensing
 
-## Mécanique
+## Hardware
 
-Les plans mécaniques originaux, leur documentation de fabrication, les sources paramétriques Scanner.py, socle.py, plateau.py, elevation.py, bras.py et marque.py, les dessins SVG de la marque Vela, la nomenclature, les géométries obtenues et les vues du modèle sont distribués sous [CERN-OHL-S-2.0](LICENSES/CERN-OHL-S-2.0.txt).
+The original hardware designs, fabrication documentation, parametric sources (Scanner.py, socle.py, plateau.py, elevation.py, bras.py and marque.py), Vela SVG drawings, printed targets, bill of materials, exported geometry and views of the model are licensed under [CERN-OHL-S-2.0](LICENSES/CERN-OHL-S-2.0.txt).
 
-Copyright © 2026 contributeurs de Vela.
+Copyright © 2026 Vela contributors.
 
 This source describes Open Hardware and is licensed under the CERN-OHL-S v2. You may redistribute and modify this source and make products using it under the terms of the CERN-OHL-S v2 (https://ohwr.org/cernohl/). This source is distributed WITHOUT ANY EXPRESS OR IMPLIED WARRANTY, INCLUDING OF MERCHANTABILITY, SATISFACTORY QUALITY AND FITNESS FOR A PARTICULAR PURPOSE. Please see the CERN-OHL-S v2 for applicable conditions.
 
-Les sources modifiables accompagnent les exports dans ce dossier. Conserver cette notice et joindre les sources complètes lors de la diffusion. Si l’on distribue des objets, examiner en particulier les sections 3 et 4 de la licence sur le partage des sources et la localisation des sources.
+Editable sources accompany the exports. Keep this notice and provide the complete source when distributing the design. When distributing physical products, refer to sections 3 and 4 of the licence for source sharing and source location requirements.
 
-## Logiciel
+## Software
 
-Le logiciel original dans logiciel/, pi/, site/ et reconstruction/, les scripts de vérification, d’export et de visualisation, le code d’interface de Visite.html et les automatisations sont distribués sous [GNU GPL version 3 uniquement](LICENSES/GPL-3.0-only.txt), identifiant SPDX GPL-3.0-only. Le dessin mécanique embarqué dans la visite conserve sa licence CERN-OHL-S-2.0.
+The original software in logiciel/, pi/, site/ and reconstruction/, the verification, export and visualisation scripts, the viewer code in Visite.html and the automation scripts are licensed under [GNU GPL version 3 only](LICENSES/GPL-3.0-only.txt), SPDX GPL-3.0-only. The embedded mechanical design retains its CERN-OHL-S-2.0 licence.
 
-Copyright © 2026 contributeurs de Vela.
+Copyright © 2026 Vela contributors.
 
 This program is free software. You can redistribute it and/or modify it under the terms of version 3 of the GNU General Public License as published by the Free Software Foundation. This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY, without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
 
-## Éléments tiers
+## Third-party components
 
-Les bibliothèques et logiciels tiers gardent leurs propres licences, notamment [Three.js et OrbitControls](logiciel/ui/wwwroot/vendor/three-LICENSE.txt). Leurs fichiers d’origine se trouvent dans logiciel/ui/wwwroot/vendor. Les modèles CAO commerciaux, les documents des constructeurs, les scans, les images de conteneur, COLMAP et les composants NVIDIA ne sont pas inclus dans ces sources. L’image Docker à construire contient des dépendances distinctes. Avant de la diffuser, vérifier leurs conditions et fournir les sources et notices nécessaires.
+Third-party components retain their own licences. [Three.js and OrbitControls](logiciel/ui/wwwroot/vendor/three-LICENSE.txt) are included under their MIT licence. Commercial CAD files, manufacturer documents, scans, container images, COLMAP and NVIDIA components are not part of this source distribution. Built images and binaries include dependencies with separate terms. Check those terms and provide the required notices and source when redistributing them.

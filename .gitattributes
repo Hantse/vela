@@ -3,6 +3,7 @@
 *.bin binary
 *.stl binary
 *.png binary
+*.pdf binary
 *.step text eol=lf -diff linguist-generated=true
 Visite.html linguist-generated=true
 logiciel/ui/wwwroot/vendor/* linguist-vendored=true -whitespace
