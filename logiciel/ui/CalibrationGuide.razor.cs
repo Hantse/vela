@@ -7,6 +7,8 @@ namespace Vela;
 public partial class CalibrationGuide : IDisposable
 {
     [Inject] private HttpClient Http { get; set; } = null!;
+    [Parameter] public bool Visible { get; set; }
+    [Parameter] public Reconstruction? Job { get; set; }
     [Parameter] public bool Online { get; set; }
     [Parameter] public bool Simulation { get; set; }
     [Parameter] public bool Scanning { get; set; }
@@ -20,7 +22,7 @@ public partial class CalibrationGuide : IDisposable
     HttpClient? captureClient;
     ScanOptions previous;
     Calibration? data;
-    bool open, metric, polling, failed;
+    bool wasVisible, metric, polling, failed;
     DateTime lastRead;
     long revision;
     string pending = "", confirm = "", error = "";
@@ -29,6 +31,9 @@ public partial class CalibrationGuide : IDisposable
     bool Offline => !Online || failed || data is null || data.Simulation != Simulation;
     bool Capturing => data?.State == "capturing" || pending == "capture";
     bool Solving => data?.State is "queued" or "running" || pending == "solve";
+    int? Progress => !Offline && data!.State == "running" &&
+        Job is { Kind: "calibration", State: "running" } job && job.ScanId == data.Id
+        ? Math.Clamp(job.Progress, 0, 100) : null;
     bool FixedFocus => data?.Focus is >= 0 and <= 32;
     bool Locked => Offline || Simulation || Scanning || Capturing || pending.Length > 0;
     bool CanCapture => !Locked && !Solving && FixedFocus && data!.Count < 24;
@@ -46,13 +51,6 @@ public partial class CalibrationGuide : IDisposable
     double? SquareMm => Measure(square, 1, 100);
     double? ReferenceMm => metric && Active is not null ? Measure(reference, 130, 150) : null;
 
-    string Summary => !Online ? "Hors ligne" : Simulation ? "Guide" :
-        failed ? "Indisponible" : data is null ? "Connexion…" : Capturing ? "Prise en cours" :
-        Solving ? "Calcul en cours" : data.State == "error" ? "Échec" :
-        metric && ReferenceMm is null ? "Disque à vérifier" :
-        Active is not null ? metric ? "Profil actif · mm" : "Profil actif" :
-        data.Count > 0 ? $"{data.Count} / 24 photos" : "Aucun profil";
-
     async Task Notify()
     {
         var next = new ScanOptions(Capturing || pending.Length > 0, Solving, metric, ReferenceMm);
@@ -64,6 +62,12 @@ public partial class CalibrationGuide : IDisposable
     // Reuse the parent status clock. Avoid a second continuously running task.
     protected override async Task OnParametersSetAsync()
     {
+        if (Visible != wasVisible)
+        {
+            wasVisible = Visible;
+            confirm = "";
+            if (Visible) lastRead = DateTime.MinValue;
+        }
         if (Simulation) metric = false;
         if (!Online)
         {
@@ -72,7 +76,7 @@ public partial class CalibrationGuide : IDisposable
         }
         else if (!polling && pending.Length == 0 &&
                  (data is not null && data.Simulation != Simulation ||
-                  (DateTime.UtcNow - lastRead).TotalSeconds >= (Capturing || Solving ? 1 : open ? 4 : 15)))
+                  (DateTime.UtcNow - lastRead).TotalSeconds >= (Capturing || Solving ? 1 : Visible ? 4 : 15)))
             await Refresh();
         await Notify();
     }
@@ -100,13 +104,6 @@ public partial class CalibrationGuide : IDisposable
             if (version == revision) { polling = false; lastRead = DateTime.UtcNow; }
         }
         await Notify();
-    }
-
-    async Task Toggle()
-    {
-        open = !open;
-        confirm = "";
-        if (open && Online && pending.Length == 0 && !polling) await Refresh();
     }
 
     async Task Command(string name)

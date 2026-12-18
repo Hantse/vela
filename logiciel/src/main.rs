@@ -15,7 +15,7 @@ use axum::{
     http::{HeaderValue, Method, StatusCode as Code, header},
     middleware::{self, Next},
     response::{IntoResponse, Response},
-    routing::{get, post},
+    routing::{get, get_service, post},
 };
 use scan::{Config, Scanner, Settings, Status};
 use std::{
@@ -30,7 +30,10 @@ use std::{
 };
 use tokio_stream::wrappers::ReceiverStream;
 use tokio_util::io::ReaderStream;
-use tower_http::{services::ServeDir, set_header::SetResponseHeaderLayer};
+use tower_http::{
+    services::{ServeDir, ServeFile},
+    set_header::SetResponseHeaderLayer,
+};
 
 type Shared = Arc<Scanner>;
 type ApiError = (Code, Json<serde_json::Value>);
@@ -212,8 +215,15 @@ async fn serve(stop: Arc<AtomicBool>, shutdown: Arc<AtomicBool>) -> Result<(), S
             header::CACHE_CONTROL,
             HeaderValue::from_static("no-store"),
         ));
+    let calibration_page = get_service(
+        ServeFile::new(web.join("index.html"))
+            .precompressed_br()
+            .precompressed_gzip(),
+    );
     let app = Router::new()
         .nest("/api", api)
+        .route("/calibration", calibration_page.clone())
+        .route("/calibration/", calibration_page)
         .fallback_service(ServeDir::new(web).precompressed_br().precompressed_gzip())
         .layer(middleware::from_fn(gate))
         .layer(SetResponseHeaderLayer::overriding(

@@ -222,7 +222,7 @@ def test(base):
     (base / "double.rs").write_text(FAKE, encoding="utf-8")
     subprocess.run(["rustc", "--edition", "2021", str(base / "double.rs"), "-o", str(fake)], check=True)
     (base / "web").mkdir()
-    (base / "web/index.html").touch()
+    (base / "web/index.html").write_bytes(b"<title>Vela</title>")
     for i in [1, 2, 3, 4]:
         folder = base / f"scans/scan-{i}"
         folder.mkdir(parents=True)
@@ -273,6 +273,13 @@ def test(base):
                 break
             except error.URLError:
                 time.sleep(.1)
+        for path in ("/", "/calibration", "/calibration/"):
+            with request.urlopen(url + path, timeout=5) as response:
+                assert response.headers.get_content_type() == "text/html"
+                assert response.read() == b"<title>Vela</title>"
+        assert api("calibration")["simulation"]
+        api("calibration/solve", b'{"squareMm":16}', code=409)
+        api("calibration/unknown", code=404)
         api("node/claim", b"", code=401)
         api("node/claim", b"", "0" * 64, code=401)
         api("reconstruction/scan-2", b"", code=409)

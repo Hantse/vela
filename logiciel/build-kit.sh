@@ -27,5 +27,7 @@ dotnet publish ui/Vela.csproj -c Release -o "$stage/site"
 cp -R "$stage/site/wwwroot" "$kit/"
 test -s "$kit/wwwroot/index.html"
 test -s "$kit/wwwroot/scanner.bin"
+test -s "$kit/wwwroot/vela-targets-a4.pdf"
+test -s "$kit/wwwroot/vela-check-cube-50mm.stl"
 tar -czf "scanner-pi-$arch.tar.gz" -C "$stage" scanner-pi
 echo "Archive créée dans scanner-pi-$arch.tar.gz."

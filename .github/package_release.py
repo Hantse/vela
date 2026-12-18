@@ -53,7 +53,8 @@ def package(artifacts, out, repo, tag, sha):
                                    "docs/Calibration.md", "docs/vela-targets-a4.pdf",
                                    "reconstruction/README.md", "reconstruction/Dockerfile"]
         contents = {n: kit / n for n in files}
-        for path in ["docs/Raspberry-Pi.md", "site/assets/targets.svg", "logiciel/LIRE-MOI.md"]:
+        for path in ["docs/Raspberry-Pi.md", "docs/vela-check-cube-50mm.stl",
+                     "site/assets/targets.svg", "logiciel/LIRE-MOI.md"]:
             contents[path] = Path(path)
         archive(out / (name + ".zip"), contents, source)
 
@@ -74,7 +75,8 @@ def package(artifacts, out, repo, tag, sha):
     (out / "SHA256SUMS.txt").write_text(checksums, encoding="utf-8", newline="\n")
     links = set(re.findall(re.escape(base) + r'/releases/latest/download/([^"]+)',
                            Path("site/index.html").read_text(encoding="utf-8")))
-    expected = {p.name for p in out.iterdir()}
+    # Pi installers are available from GitHub Releases and the Pi setup guide.
+    expected = {p.name for p in out.iterdir()} - {"scanner-pi-arm64.tar.gz", "scanner-pi-armhf.tar.gz"}
     if links != expected:
         raise ValueError(f"Unexpected site download links {links ^ expected}")
 

@@ -20,7 +20,7 @@ Build a photogrammetry scanner with a Raspberry Pi Zero 2 W and a 3D printer. Th
 | Existing Raspberry Pi OS installation | [64-bit arm64](https://github.com/Hantse/vela/releases/latest/download/scanner-pi-arm64.tar.gz) · [32-bit armhf](https://github.com/Hantse/vela/releases/latest/download/scanner-pi-armhf.tar.gz) |
 | PC reconstruction node and CLI | [Windows x64](https://github.com/Hantse/vela/releases/latest/download/vela-node-windows-x64.zip) · [Linux x64](https://github.com/Hantse/vela/releases/latest/download/vela-node-linux-x64.zip) |
 | Fabrication | [13 STL files and mechanical sources](https://github.com/Hantse/vela/releases/latest/download/vela-stl.zip) · [Bill of materials](Nomenclature.csv) · [STEP assembly](Scanner.step) |
-| Calibration | [A4 marker disc and chessboard](https://hantse.github.io/vela/vela-targets-a4.pdf) · [Instructions](docs/Calibration.md) |
+| Calibration | [A4 marker disc and chessboard](https://hantse.github.io/vela/vela-targets-a4.pdf) · [Optional 50 mm check cube](docs/vela-check-cube-50mm.stl) · [Instructions](docs/Calibration.md) |
 
 Use the same [release](https://github.com/Hantse/vela/releases) for the node and Pi. Check the [SHA-256 hashes](https://github.com/Hantse/vela/releases/latest/download/SHA256SUMS.txt) before installation.
 
@@ -73,11 +73,12 @@ Dimensions are in millimetres with Z up and the origin at the centre of the turn
 
 Pushes to `master` run [Vela CI](https://github.com/Hantse/vela/actions/workflows/build.yml) and [GitHub Pages](https://github.com/Hantse/vela/actions/workflows/pages.yml). Preview the site with `python site/build.py _site` and `python -m http.server 8000 --bind 127.0.0.1 --directory _site`, then open [localhost](http://127.0.0.1:8000/).
 
-To publish a version, tag a tested commit with a new `vX.Y.Z` identifier and push the tag. For example, for a future 0.2.1 release, run the following commands.
+To publish a version, choose an unused `vX.Y.Z` identifier, tag a tested commit and push the tag. Replace the example version below before running the commands.
 
 ```sh
-git tag -a v0.2.1 -m "Vela 0.2.1"
-git push origin v0.2.1
+version=vX.Y.Z
+git tag -a "$version" -m "Vela $version"
+git push origin "$version"
 ```
 
 The workflow rebuilds both Pi kits, the nodes and the STL files from that tag. It checks the archives, links and checksums, then uploads all assets before publishing the release. The site follows the latest release. After an interrupted upload, inspect the logs and any draft before retrying. Keep published tags unchanged.

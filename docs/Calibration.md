@@ -39,24 +39,50 @@ Set `SCANNER_LENS_POSITION` in `/etc/scanner-pi.env` to the value that produces 
 ## 3. Estimate the camera profile
 
 1. Mount the **page 2** chessboard on a flat, rigid backing. The pattern has 10 × 7 squares and 9 × 6 inner corners. Measure the width of all ten squares, nominally 160 mm, and divide by ten.
-2. Open **Calibration** in the French scan app. Enter the measured square size under **Côté mesuré en mm**. The nominal value is 16 mm.
+2. From the acquisition screen, follow **Calibration** to the dedicated `/calibration` page. Enter the measured square size under **Côté mesuré en mm**. The nominal value is 16 mm.
 3. Choose **Prendre une photo** for each of 12–24 sharp views. Move the board between views. Vary tilt, distance and position, including the edges of the frame. Keep the complete pattern visible. Use **Dernière photo** to inspect framing. Rotating a flat board around a single axis provides too little variation.
-4. Choose **Calculer sur le PC**. The node detects the corners, discards near duplicates and estimates the lens parameters. At least ten distinct usable views, varied tilt and sufficient image coverage are required. If it fails, retake the series with better lighting and more varied poses.
-5. Check the accepted view count and RMS reprojection error. RMS measures the corner fit in pixels. It does not measure dimensional accuracy. Profiles above 1.5 pixels RMS are rejected. The Pi retains a compatible profile for subsequent scans. Recalibrate after changing the camera, lens, focus, resolution or cropping. Replacing the camera with another of the same type is not detected automatically.
+4. Choose **Lancer la calibration** once. The page shows progress as the PC node downloads the photos, detects corners and estimates the lens parameters. The node needs at least ten distinct usable views with varied tilt and enough image coverage. If it rejects the series, improve the lighting and vary the board positions.
+5. Check the accepted view count and RMS reprojection error. RMS measures the corner fit in pixels. Profiles above 1.5 pixels RMS are rejected. The Pi saves the successful profile for subsequent scans. Use **Acquisition** to return to the scanner.
+
+Recalibrate after changing the camera, lens, focus, resolution or cropping. Vela cannot detect a replacement camera of the same type. Check dimensional accuracy separately with an object of known length.
 
 Vela uses the [OpenCV calibration model](https://docs.opencv.org/4.x/dc/dbb/tutorial_py_calibration.html) with two radial and two tangential terms. The worker converts pixel centres to [COLMAP coordinates](https://colmap.github.io/faq.html#using-calibration-from-opencv-kalibr-or-other-tools) before storing the profile. A scan snapshots the compatible profile so later calibration changes do not alter its reconstruction.
+
+### Optional local API call
+
+After capturing 12–24 photos in hardware mode, you can start the same calculation from a terminal on the Pi. Use the measured square size in millimetres. Skip the POST if you already started the job in the app.
+
+```sh
+curl -i http://127.0.0.1:8787/api/calibration/solve \
+  -H 'X-Scanner: 1' -H 'Content-Type: application/json' \
+  --data '{"squareMm":16}'
+curl -sS http://127.0.0.1:8787/api/calibration
+curl -sS http://127.0.0.1:8787/api/reconstruction
+```
+
+`202 Accepted` queues the job. Calibration and reconstruction share one slot. If the configured node is offline, the job waits for it to connect. Repeat the two GET requests to follow progress. The first returns the series `id`, `state`, `message` and compatible `profile`. Read `progress` from the second when `kind` is `calibration` and `scanId` matches the series. Wait until `state` is `completed` before using the new profile. On `error`, read the message and the PC log.
 
 ## 4. Set the scale for a scan
 
 1. Remove the chessboard. Cut out the **page 1** disc, including the Ø22 mm centre hole. Align it with the centre bolt and attach it flat with removable matte adhesive. The Ø174 mm disc leaves 18 mm at the rim and keeps the service plug accessible. Check that the disc cannot slip or catch on the arm.
 2. Measure the actual centre distance between markers **00** and **06**, nominally 140 mm. The small numbers identify the tags. Measure between the centres of the black squares. Check the perpendicular 03–09 span as well. If the two measurements differ materially, reprint or remount.
-3. In **Calibration**, select **Utiliser le disque de référence** and enter the measured distance, within 130–150 mm. Keep the tags visible around the object. The inner circle is Ø108 mm. A larger object can obscure too many markers. The marker disc and object must turn together.
-4. Start a scan. Try High first to include steeper views. A shallow angle can make tags difficult to detect. Keep the background plain. If you use masks, exclude the stationary surroundings and retain the turning reference marks. Keep the disc attached for the entire scan.
+3. Select **Utiliser le disque de référence** and enter the measured distance, within 130–150 mm. Keep the tags visible around the object. The inner circle is Ø108 mm. A larger object can obscure too many markers. The marker disc and object must turn together.
+4. Choose **Acquisition** and check the measured distance on the scan screen. Try High first to include steeper views. A shallow angle can make tags difficult to detect. Keep the background plain. If you use masks, exclude the stationary surroundings and retain the turning reference marks. Keep the disc attached for the entire scan.
 5. Choose **Reconstruire**. Look for **mm** in the history. When importing the PLY, choose millimetres. PLY readers may ignore the units comment. Check a separate object of known length before relying on the dimensions. Remove visible disc geometry from the mesh if needed.
 
 The worker detects [ArUco](https://docs.opencv.org/4.x/d5/dae/tutorial_aruco_detection.html) IDs 0–11 from dictionary 4×4_50. The 18 mm markers sit on a 70 mm radius. Their corners are triangulated from the original photos and the [registered COLMAP poses](https://colmap.github.io/format.html#images-txt). Each usable marker needs observations from at least three registered views with enough parallax. At least three markers, three chord measurements and a sufficiently wide span are required.
 
 The worker checks chord ratios and marker sizes before scaling vertex coordinates. A failed scale check prevents metric upload. Inspect the PC log, improve coverage or repeat the scan. The PC retains the original unscaled mesh. The scaled PLY and adjacent JSON report record the conversion and the markers used. This step sets the scale and leaves the original coordinate axes and origin intact.
+
+## 5. Check the dimensions with a printed cube (optional)
+
+Download the [50 mm test cube](vela-check-cube-50mm.stl) here or from **Calibration** on the Pi. The app includes the STL and the PDF for offline use. The cube is separate from the 13 scanner parts.
+
+1. Print one cube at 100% in matte filament. Add an irregular pattern of small contrasting dots to each face so the software can match features across photos.
+2. Measure the actual width, depth and height with calipers, away from the first layer. Record all three values. Printing can change each dimension by a different amount.
+3. Scan the cube on the reference disc. Check the distances between opposite faces on the metric mesh against your measurements. For height, use the turntable plane if it is visible. Vela does not capture the underside.
+
+Use the cube as an independent check. Keep the measured disc spacing as the scale reference.
 
 ## Reproduce the checks
 

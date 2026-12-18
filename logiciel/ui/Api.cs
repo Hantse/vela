@@ -14,7 +14,7 @@ public record Status(bool Simulation, string State, string Phase, string Id, int
               int CaptureMs, bool Calibrated, long ElapsedMs, long RemainingMs);
 record Scan(string Id, string Profile, bool Simulation, string State, int Taken, int Total, long StartedAt,
             string Download, string? Mesh, bool Metric = false);
-record Reconstruction(bool Enabled, bool Online, string ScanId, string State, int Progress,
+public record Reconstruction(bool Enabled, bool Online, string ScanId, string State, int Progress,
                       string Message, string Download, string Kind = "scan", bool Metric = false);
 record Failure(string Error);
 

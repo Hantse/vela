@@ -1,9 +1,18 @@
+@page "/"
+@page "/calibration"
 @implements IDisposable
 @inject HttpClient Http
+@inject NavigationManager Navigation
+
+<PageTitle>Vela · @Title</PageTitle>
 
 <header>
   <div class="wrap top">
     <img src="vela-logo.svg" width="117" height="36" alt="Vela" />
+    <nav aria-label="Scanner">
+      <a href="/" aria-current="@(!CalibrationPage ? "page" : null)"><Icon Name="cube" />Acquisition</a>
+      <a href="/calibration" aria-current="@(CalibrationPage ? "page" : null)"><Icon Name="focus" />Calibration</a>
+    </nav>
     <div class="device"><Icon Name="chip" />Pi Zero 2 W</div>
     <span role="status" class="link @(online ? "good" : "")">
       <i></i>@(online ? "Connecté" : status is null && !failed ? "Connexion…" : "Hors ligne")
@@ -13,14 +22,19 @@
 
 <main class="wrap">
   <div class="title">
-    <h1>Acquisition 3D</h1>
+    <h1 tabindex="-1">@Title</h1>
     @if (status?.Simulation == true)
     {
       <div class="mode"><span>Simulation accélérée</span><small>Moteurs et caméra désactivés</small></div>
     }
-    <CalibrationGuide Online="online" Simulation="@(status?.Simulation == true)"
-                      Scanning="@(Busy || sending)" NodeBusy="@((Reconstructing && node?.Kind != "calibration") || nodeSending)"
-                      NodeLabel="@NodeLabel" Changed="SetCalibration" />
+    @if (CalibrationPage && Busy)
+    {
+      <div class="action scan-stop">
+        <button class="stop" disabled="@(sending || status!.State == "stopping")" @onclick="Stop">
+          <Icon Name="stop" />@(status!.State == "stopping" ? "Arrêt en cours…" : "Arrêter le scan")
+        </button>
+      </div>
+    }
   </div>
 
   @if (failed)
@@ -32,6 +46,12 @@
     <p role="alert">@error</p>
   }
 
+  <CalibrationGuide Visible="@CalibrationPage" Online="online" Simulation="@(status?.Simulation == true)"
+                    Scanning="@(Busy || sending)" NodeBusy="@((Reconstructing && node?.Kind != "calibration") || nodeSending)"
+                    NodeLabel="@NodeLabel" Job="@(nodeFailed ? null : node)" Changed="SetCalibration" />
+
+  @if (!CalibrationPage)
+  {
   <div class="panel">
     <section class="display">
       <div class="preview">
@@ -189,7 +209,7 @@
     }
     else if (calibration.NodeBusy || (Reconstructing && node?.Kind == "calibration"))
     {
-      <p class="node-note">Le nœud est réservé à la calibration. Suis son avancement dans le panneau Calibration.</p>
+      <p class="node-note">Le nœud est réservé à la calibration. <a href="/calibration">Suivre la calibration</a></p>
     }
     else if (node?.Enabled == true && !node.Online && online && !nodeFailed)
     {
@@ -242,4 +262,5 @@
       }
     }
   </section>
+  }
 </main>

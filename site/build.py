@@ -40,7 +40,8 @@ stls = sorted((ROOT / "STL").glob("*.stl"))
 with zipfile.ZipFile(OUT / "Vela.zip", "w", zipfile.ZIP_DEFLATED) as archive:
     for source in stls:
         shutil.copyfile(source, OUT / "STL" / source.name)
-    files = [*stls, *logos, SITE / 'assets/targets.svg', ROOT / "docs/vela-targets-a4.pdf", ROOT / "Nomenclature.csv", ROOT / "LICENSE.md",
+    files = [*stls, *logos, SITE / 'assets/targets.svg', ROOT / "docs/vela-targets-a4.pdf",
+             ROOT / "docs/vela-check-cube-50mm.stl", ROOT / "Nomenclature.csv", ROOT / "LICENSE.md",
              *sorted((ROOT / "LICENSES").glob("*.txt")),
              *(ROOT / n for n in ("plateau.py", "bras.py", "socle.py", "Scanner.py", "marque.py",
                        "elevation.py", "impression.py", "requirements.txt")),

@@ -1,4 +1,5 @@
 using System.Net.Http.Json;
+using Microsoft.AspNetCore.Components.Routing;
 
 namespace Vela;
 
@@ -14,6 +15,8 @@ public partial class App
     Scan[] history = [];
     CalibrationGuide.ScanOptions calibration;
     string error = "";
+    bool CalibrationPage;
+    string Title => CalibrationPage ? "Calibration de la caméra" : "Acquisition 3D";
 
     bool Busy => status?.State is "running" or "stopping";
     bool Tracking => status is { Total: > 0 } && !edited;
@@ -67,7 +70,26 @@ public partial class App
         confirmed = false;
     }
 
-    protected override Task OnInitializedAsync() => Poll(lifetime.Token);
+    protected override Task OnInitializedAsync()
+    {
+        CalibrationPage = IsCalibration(Navigation.Uri);
+        Navigation.LocationChanged += LocationChanged;
+        return Poll(lifetime.Token);
+    }
+
+    bool IsCalibration(string url) =>
+        Navigation.ToBaseRelativePath(url).Split('?', '#')[0].TrimEnd('/')
+            .Equals("calibration", StringComparison.OrdinalIgnoreCase);
+
+    void LocationChanged(object? sender, LocationChangedEventArgs args)
+    {
+        bool next = IsCalibration(args.Location);
+        if (next == CalibrationPage) return;
+        CalibrationPage = next;
+        confirmed = false;
+        lastNode = DateTime.MinValue;
+        StateHasChanged();
+    }
 
     async Task Poll(CancellationToken ct)
     {
@@ -177,6 +199,7 @@ public partial class App
 
     public void Dispose()
     {
+        Navigation.LocationChanged -= LocationChanged;
         lifetime.Cancel();
         lifetime.Dispose();
     }

@@ -1,20 +1,13 @@
-<button class="cal-toggle" aria-controls="calibration" aria-expanded="@(open ? "true" : "false")" @onclick="Toggle">
-  <Icon Name="focus" />
-  Calibration
-  <small class="@(Active is not null && data?.State != "error" ? "cal-good" : "")">@Summary</small>
-  <span aria-hidden="true">@(open ? "−" : "+")</span>
-</button>
-
-<section id="calibration" hidden="@(!open)" aria-label="Calibration de la caméra">
-  @if (open)
-  {
+@if (Visible)
+{
+  <section id="calibration" aria-label="Calibration de la caméra">
     <div class="cal-top">
-      <h2><Icon Name="focus" />Calibration de la caméra</h2>
-      <a href="https://hantse.github.io/vela/vela-targets-a4.pdf" target="_blank" rel="noopener">
+      <h2><Icon Name="focus" />Profil optique</h2>
+      <a href="vela-targets-a4.pdf" download>
         <Icon Name="download" />Damier et disque · PDF A4
       </a>
     </div>
-    @if (Simulation)
+    @if (Online && Simulation)
     {
       <p class="cal-tip">En simulation, tu peux préparer les mires. La prise de photos et le calcul nécessitent la caméra réelle.</p>
     }
@@ -27,15 +20,12 @@
         }
       </p>
     }
-    else if (Scanning)
-    {
-      <p class="cal-tip">Attends la fin du scan avant de modifier la calibration.</p>
-    }
+    @if (Scanning) { <p class="cal-tip">Attends la fin du scan avant de modifier la calibration.</p> }
     @if (error.Length > 0) { <p role="alert">@error</p> }
     <div class="cal-grid">
       <div>
         <h3><span>01</span> Préparer le damier</h3>
-        <p>Imprime à 100 % sans ajuster à la page. Fixe le damier à plat sur un support rigide et mesure le côté d’une case.</p>
+        <p>Imprime la page 2 à 100 % et fixe le damier sur un support rigide. Mesure la largeur des 10 cases et divise par 10.</p>
         <label for="square">Côté mesuré en mm</label>
         <input id="square" type="text" inputmode="decimal" maxlength="10" autocomplete="off"
                @bind="square" @bind:event="oninput" disabled="@(Locked || Solving)"
@@ -55,17 +45,21 @@
       </div>
       <div>
         <h3><span>02</span> Photographier la mire</h3>
-        <p>Prends 12 à 24 photos nettes du damier complet. Déplace-le au centre puis vers les bords. Varie la distance et l’inclinaison sans couper les 9 × 6 coins intérieurs.</p>
+        <p>Prends 12 à 24 photos nettes du damier entier. Déplace-le du centre vers les bords en variant la distance et l’inclinaison. Le bras et le plateau restent immobiles.</p>
         <div class="cal-count" role="status">
-          @if (!Offline && !Simulation)
+          @if (!Offline)
           {
             <b>@data!.Count / 24 photos</b>
-            @if (!string.IsNullOrEmpty(data.LastPhoto))
+            @if (!Simulation && !string.IsNullOrEmpty(data.LastPhoto))
             {
               <a href="@data.LastPhoto" target="_blank" rel="noopener">Dernière photo</a>
             }
           }
         </div>
+        @if (!Offline)
+        {
+          <progress aria-label="Photos du damier" value="@data!.Count" max="24"></progress>
+        }
         <button class="cal-action" disabled="@(!CanCapture)" @onclick='() => Command("capture")'>
           <Icon Name="camera" />@(Capturing ? "Prise en cours…" : data?.Count == 24 ? "Série complète" : "Prendre une photo")
         </button>
@@ -86,8 +80,8 @@
       </div>
       <div>
         <h3><span>03</span> Calculer le profil</h3>
-        <p>Le nœud de reconstruction calcule la calibration. En cas de réussite, le Pi applique automatiquement ce profil aux prochains scans de même résolution et mise au point.</p>
-        <small>Reconstruction · @NodeLabel</small>
+        <p>Le PC analyse les photos. Le Pi enregistre le profil pour les prochains scans à la même résolution et avec la même mise au point.</p>
+        <small>Nœud de calcul · @NodeLabel</small>
         @if (!Offline && !Simulation && !data!.Enabled)
         {
           <small class="note">Configure le nœud sur le Pi pour lancer le calcul.</small>
@@ -96,9 +90,18 @@
         {
           <small class="note">Attends la fin de la reconstruction.</small>
         }
-        <button class="cal-action" disabled="@(!CanSolve)" @onclick='() => Command("solve")'>
-          <Icon Name="chip" />@(data?.State == "queued" ? "En attente du PC…" : Solving ? "Calcul en cours…" : "Calculer sur le PC")
+        else if (!Offline && !Simulation && data!.Count < 12)
+        {
+          <small>Photos manquantes pour démarrer · @(12 - data.Count)</small>
+        }
+        <button class="cal-action cal-start" disabled="@(!CanSolve)" @onclick='() => Command("solve")'>
+          <Icon Name="play" />@(data?.State == "queued" ? "En attente du PC…" : Solving ? "Calcul en cours…" : "Lancer la calibration")
         </button>
+        @if (Progress is int progress)
+        {
+          <progress aria-label="Progression de la calibration" value="@progress" max="100"></progress>
+          <small role="status">Calibration · @progress %</small>
+        }
         @if (!Offline && !Simulation && data!.State == "error")
         {
           <p role="alert">Échec de la calibration. @data.Message</p>
@@ -108,9 +111,40 @@
           <p role="status">@data.Message</p>
         }
       </div>
-      <div>
-        <h3><span>04</span> Régler l’échelle</h3>
-        <p>Pour obtenir un maillage en millimètres, fixe le disque amovible au plateau et laisse ses repères visibles autour de l’objet. Mesure la distance entre les centres des repères 00 et 06.</p>
+    </div>
+    <div class="cal-report">
+      @if (Active is { } profile)
+      {
+        <div role="status">
+          <b class="cal-good">Profil actif · @profile.Width × @profile.Height px</b>
+          <span>@profile.Used vues retenues · Erreur de reprojection RMS de @French(profile.Rms) px</span>
+          <small>Cette erreur indique la qualité de l’ajustement aux photos. Vérifie les dimensions sur un objet mesuré séparément.</small>
+        </div>
+        <button class="cal-link" disabled="@(Locked || Solving)" @onclick='() => Command("disable")'>Désactiver le profil</button>
+      }
+      else
+      {
+        <small>@(Offline ? "État du profil indisponible." : "Aucun profil actif pour ce réglage. Le scan reste possible sans calibration.")</small>
+      }
+    </div>
+    @if (confirm == "disable" && Active is not null)
+    {
+      <div class="cal-confirm" role="group" aria-label="Confirmation">
+        <span>Désactiver le profil et l’échelle métrique pour les prochains scans ?</span>
+        <button class="cal-action" disabled="@(Locked || Solving)" @onclick='() => Command("disable")'>Confirmer</button>
+        <button class="cal-link" @onclick='() => confirm = ""'>Annuler</button>
+      </div>
+    }
+  </section>
+
+  <section class="cal-scale" aria-label="Échelle du maillage">
+    <div>
+      <h2><Icon Name="rotate" />Échelle du maillage <small>Facultatif</small></h2>
+      <p>Pour les scans en millimètres, retire le damier et fixe le disque de la page 1 au plateau. Laisse les repères visibles autour de l’objet et mesure la distance entre les centres des repères 00 et 06.</p>
+      <a class="cal-cube" href="vela-check-cube-50mm.stl" download><Icon Name="download" />Cube de contrôle de 50 mm · STL</a>
+      <small>Pour vérifier l’échelle, ajoute des taches irrégulières sur les faces mates. Compare le maillage aux dimensions de la pièce mesurées au pied à coulisse.</small>
+    </div>
+    <div>
         <label class="cal-check">
           <input type="checkbox" @bind="metric" @bind:after="Notify"
                  disabled="@(Scanning || (!metric && (Locked || Active is null)))" />
@@ -139,30 +173,6 @@
         {
           <small>@(Active is null ? "Cette option nécessite un profil actif." : "Sans disque, l’échelle du maillage reste indéterminée.")</small>
         }
-      </div>
     </div>
-    <div class="cal-report">
-      @if (Active is { } profile)
-      {
-        <div role="status">
-          <b class="cal-good">Profil actif · @profile.Width × @profile.Height px</b>
-          <span>@profile.Used vues retenues · Erreur de reprojection RMS de @French(profile.Rms) px</span>
-          <small>Une erreur plus faible indique un meilleur ajustement aux images. Elle ne mesure pas la précision en millimètres.</small>
-        </div>
-        <button class="cal-link" disabled="@(Locked || Solving)" @onclick='() => Command("disable")'>Désactiver le profil</button>
-      }
-      else
-      {
-        <small>@(Offline ? "État du profil indisponible." : "Aucun profil actif pour ce réglage. Le scan reste possible sans calibration.")</small>
-      }
-    </div>
-    @if (confirm == "disable" && Active is not null)
-    {
-      <div class="cal-confirm" role="group" aria-label="Confirmation">
-        <span>Désactiver le profil et l’échelle métrique pour les prochains scans ?</span>
-        <button class="cal-action" disabled="@(Locked || Solving)" @onclick='() => Command("disable")'>Confirmer</button>
-        <button class="cal-link" @onclick='() => confirm = ""'>Annuler</button>
-      </div>
-    }
-  }
-</section>
+  </section>
+}
