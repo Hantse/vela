@@ -110,6 +110,7 @@ article a{margin-top:20px}
 .downloads h3{font-size:clamp(22px,2vw,36px)}
 .downloads p{color:#cbd0cc;font-size:16px;padding-bottom:24px}
 .downloads a,.checksums{display:flex;align-items:center;gap:10px;font-size:16px;line-height:1.35;min-height:56px;padding-block:12px;border-top:1px solid var(--rule)}
+.downloads code{white-space:nowrap;font-size:.88em}
 .downloads a{margin:0}
 .downloads svg,.checksums svg{color:var(--hot);width:18px}
 .downloads small,.checksums small,.downloads a[href="#pieces"] svg{margin-left:auto}
