@@ -23,6 +23,7 @@ impl Axis {
     }
 }
 
+#[cfg(any(target_os = "linux", test))]
 const IDLE: [(u32, bool); 6] = {
     let (ps, pd, pe) = Axis::Plateau.pins();
     let (bs, bd, be) = Axis::Bras.pins();
@@ -53,7 +54,7 @@ mod pi {
             .collect()
     }
 
-    pub fn acquire() -> Result<Request, String> {
+    pub fn controller() -> Result<std::path::PathBuf, String> {
         let board = std::fs::read_to_string("/proc/device-tree/compatible")
             .map_err(|e| format!("Identification du Raspberry Pi impossible ({e})."))?;
         if !is_zero_2_w(&board) {
@@ -64,21 +65,25 @@ mod pi {
                 .and_then(|chip| chip.info())
                 .map_err(|e| format!("Accès à {} impossible ({e}).", path.display()))?;
             if info.label == "pinctrl-bcm2835" {
-                // Une seule requête exclusive, avec EN haut dès la prise de contrôle.
-                return Request::builder()
-                    .on_chip(path)
-                    .with_consumer("vela")
-                    .with_output_lines(&idle())
-                    .request()
-                    .map_err(|e| format!("Réservation des six GPIO impossible ({e})."));
+                return Ok(path);
             }
         }
         Err("Contrôleur GPIO pinctrl-bcm2835 introuvable.".into())
     }
+    pub fn acquire() -> Result<Request, String> {
+        // Only reserve outputs after an explicit scan or bench confirmation.
+        Request::builder()
+            .on_chip(controller()?)
+            .with_consumer("vela")
+            .with_output_lines(&idle())
+            .request()
+            .map_err(|e| format!("Réservation des six GPIO impossible ({e})."))
+    }
 }
 
 enum Driver {
-    Simulation,
+    #[cfg(test)]
+    Recorder,
     #[cfg(target_os = "linux")]
     Gpio(gpiocdev::Request),
     Released,
@@ -99,40 +104,55 @@ fn check(cancel: &AtomicBool) -> Result<(), String> {
 }
 
 impl Motors {
-    pub fn open(real: bool) -> Result<Self, String> {
-        let driver = if real {
-            #[cfg(target_os = "linux")]
-            {
-                Driver::Gpio(pi::acquire()?)
-            }
-            #[cfg(not(target_os = "linux"))]
-            return Err("Les moteurs nécessitent Raspberry Pi OS sur un Pi Zero 2 W.".into());
-        } else {
-            Driver::Simulation
-        };
-        Ok(Self {
-            driver,
-            #[cfg(test)]
+    pub fn probe() -> Result<(), String> {
+        #[cfg(target_os = "linux")]
+        {
+            pi::controller().map(|_| ())
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            Err("Les moteurs nécessitent un Pi Zero 2 W.".into())
+        }
+    }
+
+    pub fn open() -> Result<Self, String> {
+        #[cfg(target_os = "linux")]
+        {
+            Ok(Self {
+                driver: Driver::Gpio(pi::acquire()?),
+                #[cfg(test)]
+                writes: IDLE.to_vec(),
+            })
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            Err("Les moteurs nécessitent un Pi Zero 2 W.".into())
+        }
+    }
+
+    #[cfg(test)]
+    fn recorder() -> Self {
+        Self {
+            driver: Driver::Recorder,
             writes: IDLE.to_vec(),
-        })
+        }
     }
 
     fn write(&mut self, pin: u32, high: bool) -> Result<(), String> {
+        #[cfg(not(any(test, target_os = "linux")))]
+        let _ = (pin, high);
         match &self.driver {
-            Driver::Released => return Err("Moteurs déjà libérés.".into()),
-            Driver::Simulation => {
-                debug_assert!(IDLE.iter().any(|&(bcm, _)| bcm == pin));
-                #[cfg(test)]
+            Driver::Released => Err("Moteurs déjà libérés.".into()),
+            #[cfg(test)]
+            Driver::Recorder => {
                 self.writes.push((pin, high));
-                #[cfg(not(test))]
-                let _ = high;
+                Ok(())
             }
             #[cfg(target_os = "linux")]
             Driver::Gpio(req) => req
                 .set_value(pin, high.into())
-                .map_err(|e| format!("Échec d’écriture GPIO {pin} ({e})."))?,
+                .map_err(|e| format!("Échec d’écriture GPIO {pin} ({e}).")),
         }
-        Ok(())
     }
 
     /// L'axe déplacé garde son couple entre deux photos, y compris pendant
@@ -163,12 +183,7 @@ impl Motors {
             return Ok(());
         }
         let (step, dir, en) = axis.pins();
-        let real = !matches!(self.driver, Driver::Simulation);
-        let wait = |ms| {
-            if real {
-                std::thread::sleep(Duration::from_millis(ms));
-            }
-        };
+        let wait = |ms| std::thread::sleep(Duration::from_millis(ms));
         self.write(dir, reverse)?;
         wait(10);
         check(cancel)?;
@@ -187,11 +202,9 @@ impl Motors {
 
     pub fn release(&mut self) -> Result<(), String> {
         match &self.driver {
-            Driver::Released => return Ok(()),
-            Driver::Simulation => {
-                #[cfg(test)]
-                self.writes.extend(IDLE);
-            }
+            Driver::Released => (),
+            #[cfg(test)]
+            Driver::Recorder => self.writes.extend(IDLE),
             #[cfg(target_os = "linux")]
             Driver::Gpio(req) => req.set_values(&pi::idle()).map_err(|e| {
                 format!("Arrêt des moteurs non confirmé ({e}). Soutiens le bras et coupe le 12 V.")
@@ -240,7 +253,7 @@ mod tests {
     #[test]
     fn two_axes_hold_until_release() {
         let cancel = AtomicBool::new(false);
-        let mut m = Motors::open(false).unwrap();
+        let mut m = Motors::recorder();
         m.turn(Axis::Bras, 1, true, &cancel).unwrap();
         m.turn(Axis::Plateau, 2, false, &cancel).unwrap();
         assert_eq!(
@@ -267,7 +280,7 @@ mod tests {
     #[test]
     fn cancellation_disables_both_without_more_pulses() {
         let cancel = AtomicBool::new(false);
-        let mut m = Motors::open(false).unwrap();
+        let mut m = Motors::recorder();
         m.turn(Axis::Bras, 0, false, &cancel).unwrap();
         assert_eq!(m.writes, IDLE);
         m.turn(Axis::Bras, 1, false, &cancel).unwrap();

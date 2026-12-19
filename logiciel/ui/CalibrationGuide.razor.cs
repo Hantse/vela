@@ -10,7 +10,8 @@ public partial class CalibrationGuide : IDisposable
     [Parameter] public bool Visible { get; set; }
     [Parameter] public Reconstruction? Job { get; set; }
     [Parameter] public bool Online { get; set; }
-    [Parameter] public bool Simulation { get; set; }
+    [Parameter] public bool CameraAvailable { get; set; }
+    [Parameter] public bool MotorsAvailable { get; set; }
     [Parameter] public bool Scanning { get; set; }
     [Parameter] public bool NodeBusy { get; set; }
     [Parameter] public string NodeLabel { get; set; } = "";
@@ -28,20 +29,37 @@ public partial class CalibrationGuide : IDisposable
     DateTime lastRead;
     long revision;
     string pending = "", confirm = "", error = "";
-    string square = "16", reference = "140";
+    string square = "16", reference = "140", lensPosition = "";
 
-    bool Offline => !Online || failed || data is null || data.Simulation != Simulation;
+    bool Offline => !Online || failed || data is null;
     bool Capturing => data?.State == "capturing" || pending == "capture";
+    bool Automatic => data is { Automatic: true } or { State: "auto" or "localSolve" };
     bool Solving => data?.State is "queued" or "running" || pending == "solve";
+    bool Completed => data?.State == "completed";
+    bool ManualSeries => data is { LocalSeries: false, Id.Length: > 0 };
+    bool HasSeries => ManualSeries || data is { LocalSeries: true } or { State: "error" or "paused" };
+    bool CameraReady => !Offline && CameraAvailable && data!.CameraAvailable;
+    bool LocalAvailable => CameraReady && data!.Local;
+    int Target => ManualSeries ? 24 : Math.Clamp(data?.Target ?? 12, 12, 24);
+    string AutoLabel => pending == "auto" ? "Démarrage…" :
+        data?.Count == 24 ? "Relancer le calcul" :
+        data is { LocalSeries: true } or { State: "paused" } ? "Reprendre la calibration" : "Lancer la calibration automatique";
     int? Progress => !Offline && data!.State == "running" &&
         Job is { Kind: "calibration", State: "running" } job && job.ScanId == data.Id
         ? Math.Clamp(job.Progress, 0, 100) : null;
     bool FixedFocus => data?.Focus is >= 0 and <= 32;
-    bool Locked => Offline || Simulation || Scanning || Capturing || pending.Length > 0;
-    bool CanCapture => !Locked && !Solving && FixedFocus && data!.Count < 24;
-    bool CanSolve => !Locked && FixedFocus && !Solving && !NodeBusy && SquareMm.HasValue &&
+    bool Locked => !CameraReady || Scanning || Capturing || Automatic || pending.Length > 0;
+    bool CanSetFocus => LocalAvailable && !ManualSeries && data is { FixedByConfig: false, Count: 0 };
+    bool InvalidFocus => CanSetFocus && lensPosition.Trim().Length > 0 && LensPosition is null;
+    bool CanAuto => !Locked && !Solving && LocalAvailable &&
+                    !ManualSeries && !Completed && SquareMm.HasValue && !InvalidFocus;
+    bool CanPause => !Offline && Automatic && pending.Length == 0;
+    bool CanReset => !Locked && (HasSeries || Solving);
+    bool CanManual => CameraReady && !data!.LocalSeries && !Automatic;
+    bool CanCapture => CanManual && !Locked && !Solving && data is { FixedByConfig: true, Count: < 24 };
+    bool CanSolve => CanManual && !Locked && data!.FixedByConfig && !Solving && !NodeBusy && SquareMm.HasValue &&
                      data is { Enabled:true, Count: >= 12 and <= 24 };
-    CameraProfile? Active => !Offline && !Simulation && FixedFocus &&
+    CameraProfile? Active => !Offline &&
         data!.Profile is { Used: > 0, Rms: >= 0, Params.Length: 8 } p &&
         p.Width == data.Width && p.Height == data.Height ? p : null;
 
@@ -50,12 +68,13 @@ public partial class CalibrationGuide : IDisposable
                         CultureInfo.InvariantCulture, out var number) && number >= min && number <= max
                         ? number : null;
     static string French(double n) => n.ToString("0.###", CultureInfo.InvariantCulture).Replace('.', ',');
-    double? SquareMm => Measure(square, 1, 100);
-    double? ReferenceMm => metric && Active is not null ? Measure(reference, 130, 150) : null;
+    double? SquareMm => data is { LocalSeries: true, SquareMm: double mm } ? mm : Measure(square, 1, 100);
+    double? LensPosition => CanSetFocus ? Measure(lensPosition, 0, 32) : null;
+    double? ReferenceMm => CameraReady && MotorsAvailable && metric && Active is not null ? Measure(reference, 130, 150) : null;
 
     async Task Notify()
     {
-        var next = new ScanOptions(Capturing || pending.Length > 0, Solving, metric, ReferenceMm);
+        var next = new ScanOptions(Automatic || Capturing || pending.Length > 0, Solving, metric, ReferenceMm);
         if (previous == next || lifetime.IsCancellationRequested) return;
         previous = next;
         await Changed.InvokeAsync(next);
@@ -70,15 +89,15 @@ public partial class CalibrationGuide : IDisposable
             confirm = "";
             if (Visible) lastRead = DateTime.MinValue;
         }
-        if (Simulation) metric = false;
+        if (!CameraAvailable || !MotorsAvailable) metric = false;
         if (!Online)
         {
             lastRead = DateTime.MinValue;
             confirm = "";
         }
         else if (!polling && pending.Length == 0 &&
-                 (data is not null && data.Simulation != Simulation ||
-                  (DateTime.UtcNow - lastRead).TotalSeconds >= (Capturing || Solving ? 1 : Visible ? 4 : 15)))
+                 (data is not null && data.CameraAvailable != CameraAvailable ||
+                  (DateTime.UtcNow - lastRead).TotalSeconds >= (Automatic || Capturing || Solving ? 1 : Visible ? 4 : 15)))
             await Refresh();
         await Notify();
     }
@@ -92,8 +111,11 @@ public partial class CalibrationGuide : IDisposable
             var next = await Http.GetFromJsonAsync("api/calibration", Api.Default.Calibration, lifetime.Token);
             if (version != revision) return;
             if (next is null || next.State is not ("idle" or "collecting" or "capturing" or "queued"
-                or "running" or "completed" or "error")) throw new InvalidDataException();
-            if (next.Id != data?.Id || next.Count != data.Count || next.State != data.State) confirm = "";
+                or "running" or "completed" or "error" or "auto" or "localSolve" or "paused")) throw new InvalidDataException();
+            if (next.Id != data?.Id || next.Count != data.Count || next.State != data.State)
+                confirm = "";
+            if (next.LocalSeries && next.SquareMm is double mm)
+                square = mm.ToString(CultureInfo.InvariantCulture).Replace('.', ',');
             data = next;
             failed = false;
         }
@@ -110,15 +132,22 @@ public partial class CalibrationGuide : IDisposable
 
     async Task Command(string name)
     {
-        if (Locked || name switch {
-            "capture" => !CanCapture, "solve" => !CanSolve,
-            "reset" => data!.Count == 0 && !Solving && data.State != "error",
-            "disable" => Active is null || Solving, _ => true }) return;
+        if (name switch {
+            "auto" => !CanAuto, "pause" => !CanPause,
+            "capture" => !CanCapture, "solve" => !CanSolve, "reset" => !CanReset,
+            "disable" => Locked || Active is null || Solving, _ => true }) return;
         if (name is "reset" or "disable" && confirm != name)
         {
             confirm = name;
             return;
         }
+        // Snapshot the settings before awaiting anything that may redraw the page.
+        using var request = new HttpRequestMessage(HttpMethod.Post, "api/calibration/" + name);
+        request.Headers.Add("X-Scanner", "1");
+        if (name == "auto")
+            request.Content = JsonContent.Create(new AutoCalibration(SquareMm!.Value, LensPosition), Api.Default.AutoCalibration);
+        if (name == "solve")
+            request.Content = JsonContent.Create(new SolveCalibration(SquareMm!.Value), Api.Default.SolveCalibration);
         confirm = error = "";
         pending = name;
         ++revision;
@@ -127,10 +156,6 @@ public partial class CalibrationGuide : IDisposable
         var ct = lifetime.Token;
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Post, "api/calibration/" + name);
-            request.Headers.Add("X-Scanner", "1");
-            if (name == "solve")
-                request.Content = JsonContent.Create(new SolveCalibration(SquareMm!.Value), Api.Default.SolveCalibration);
             var client = Http;
             if (name == "capture")
                 client = captureClient ??= new HttpClient { BaseAddress = Http.BaseAddress, Timeout = TimeSpan.FromSeconds(38) };
@@ -139,6 +164,7 @@ public partial class CalibrationGuide : IDisposable
                 error = (await response.Content.ReadFromJsonAsync(Api.Default.Failure, ct))?.Error
                         ?? "Commande refusée par le Pi.";
             else if (name == "disable") metric = false;
+            else if (name == "reset") lensPosition = "";
         }
         catch (Exception)
         {

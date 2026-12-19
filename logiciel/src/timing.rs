@@ -9,7 +9,7 @@ use std::{
     time::Instant,
 };
 
-// Une moyenne glissante par résolution. Aucun apprentissage en simulation.
+// Une moyenne glissante par résolution.
 #[derive(Clone, Copy, Serialize, Deserialize)]
 pub struct Calibration {
     camera_ms: u64,
@@ -112,10 +112,6 @@ pub struct Timer {
     checkpoint: Instant,
     #[serde(skip)]
     work: Work,
-    #[serde(skip)]
-    sim_total: u32,
-    #[serde(skip)]
-    sim_done: u32,
 }
 impl Timer {
     pub fn idle(c: Calibration) -> Self {
@@ -129,18 +125,12 @@ impl Timer {
             calibrated: c.measured,
             estimates: c.estimates(),
             work: Work::default(),
-            sim_total: 0,
-            sim_done: 0,
         }
     }
-    pub fn begin(&self, p: Profile, settle: u32, simulation: bool) -> Self {
+    pub fn begin(&self, p: Profile, settle: u32) -> Self {
         let mut timer = Self::idle(self.calibration);
         timer.start = Some(timer.checkpoint);
-        if simulation {
-            timer.sim_total = p.total();
-        } else {
-            timer.work = Work::new(p, settle);
-        }
+        timer.work = Work::new(p, settle);
         timer.refresh();
         timer
     }
@@ -149,16 +139,7 @@ impl Timer {
         let now = Instant::now();
         self.elapsed_ms = now.duration_since(start).as_millis() as u64;
         let elapsed_phase = now.duration_since(self.checkpoint).as_millis() as u64;
-        let budget = if self.sim_total > 0 {
-            let mean = if self.sim_done == 0 {
-                150
-            } else {
-                self.checkpoint.duration_since(start).as_millis() as u64 / u64::from(self.sim_done)
-            };
-            u64::from(self.sim_total - self.sim_done) * mean
-        } else {
-            self.work.millis(self.calibration)
-        };
+        let budget = self.work.millis(self.calibration);
         self.remaining_ms = budget.saturating_sub(elapsed_phase).max(1);
         self.capture_ms = self.calibration.camera_ms;
         self.calibrated = self.calibration.measured;
@@ -189,10 +170,6 @@ impl Timer {
         };
         c.measured = true;
     }
-    pub fn simulated_view(&mut self) {
-        self.sim_done += 1;
-        self.checkpoint = Instant::now();
-    }
     pub fn finish(&mut self) {
         self.refresh();
         self.start = None;
@@ -218,19 +195,9 @@ mod tests {
         );
     }
     #[test]
-    fn simulation_does_not_change_physical_estimates() {
-        let mut timer = Timer::idle(Calibration::default()).begin(Profile::High, 1500, true);
-        assert_eq!(timer.remaining_ms, 120 * 150);
-        timer.simulated_view();
-        timer.finish();
-        assert_eq!(timer.remaining_ms, 0);
-        assert!(!timer.calibrated);
-        assert_eq!(timer.estimates.high, 764600);
-    }
-    #[test]
     fn real_budget_consumes_each_operation() {
         let p = Profile::VeryHigh;
-        let mut t = Timer::idle(Calibration::default()).begin(p, 1000, false);
+        let mut t = Timer::idle(Calibration::default()).begin(p, 1000);
         t.captured();
         let mut last = 0;
         for &h in p.elevations() {

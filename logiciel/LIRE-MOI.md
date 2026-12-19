@@ -2,7 +2,7 @@
 
 The Raspberry Pi Zero 2 W hosts the Rust API and serves the Blazor WebAssembly files. The interface runs in your phone or computer browser. Once started, a scan continues on the Pi even if the page closes or Tailscale disconnects. For 3D processing, [connect a reconstruction node](../docs/Noeud.md) on your PC or export the photos.
 
-**Simulation is enabled by default.** Vela targets the original Waveshare Stepper Motor HAT with two DRV8825 drivers. Two separate A4988 boards use a different pinout. Check the board before testing.
+**The service uses the connected hardware.** On startup it checks the camera and GPIO controller. A missing camera prevents capture. A missing controller prevents motor movement and scanning. You can calibrate with the camera alone. Vela targets the original Waveshare Stepper Motor HAT with two DRV8825 drivers. Two separate A4988 boards use a different pinout. Check the board before testing.
 
 Only the Pi configuration file can enable hardware control. Restarting the service never starts a scan automatically.
 
@@ -23,9 +23,9 @@ Each series starts with a photo at 0° after the arm rises. The last move comple
 
 ## Calibrate the camera and set the scale
 
-From the acquisition screen, follow **Calibration** to `/calibration`. Print the A4 checkerboard and removable reference disc from the [calibration guide](../docs/Calibration.md) at 100% and measure an actual square. Set a fixed focus with `SCANNER_LENS_POSITION` in `/etc/scanner-pi.env` and restart the service with the arm secured and no scan in progress.
+Open **Calibration** at `/calibration`. Print page 2 of the [A4 targets](../docs/Calibration.md) at 100%, mount the board flat and enter the measured square size in millimetres. Hold the board at working distance and choose **Lancer la calibration automatique**. Move and tilt it as prompted. The motors stay still.
 
-Capture 12–24 sharp photos of the full checkerboard at different positions, distances and angles. Enter the measured square size in millimeters and choose **Lancer la calibration**. Follow progress on the page, then check the accepted view count and RMS reprojection error in pixels. Choose **Acquisition** to return. The Pi applies a successful profile to new scans with matching resolution and focus. Calibration requires a real camera.
+The Pi checks each photograph, rejects similar or unclear views and calculates the profile after 12 accepted views. The Pi saves the profile and matching lens position for future scans. Check the accepted view count and RMS reprojection error. You can pause, resume or return to **Acquisition** without starting a separate Python service or a PC node.
 
 For metric reconstruction, mount the reference disc and measure the center-to-center distance between markers 00 and 06. With an active profile, select **Utiliser le disque de référence** and enter the measured distance, between 130 and 150 mm. Keep the markers visible during every scan with that option enabled. Check the scan history for **Maillage PLY · mm** before interpreting the mesh coordinates as millimeters.
 
@@ -52,7 +52,7 @@ The scene uses WebGL 2. Three.js and the model are served locally. Moving the vi
 ## Preview after the first turn
 
 1. Check **Preview** below the scene before starting, during capture or after the first turn of the displayed scan. The browser remembers the setting.
-2. The starting cylinder stays visible during the first turn. After the last move of that turn, the browser processes the first set of silhouettes in the background. The Pi can continue capturing. In simulation, sample silhouettes produce a clearly labeled simulated mesh.
+2. The starting cylinder stays visible during the first turn. After the last move of that turn, the browser processes the first set of silhouettes in the background. The Pi can continue capturing.
 3. In hardware mode, the browser downloads one image at a time from the Pi. It uses 8 views for Low, 12 for Medium, 24 for High and every third view for Very High, or 24 of 72. For processing, it downsamples the images and rotates landscape thumbnails 90° clockwise. Exported JPEGs keep the camera's original orientation. Check the direction with an asymmetric object before starting a series. A slow connection can delay the preview.
 4. If the outlines agree, the initial mesh replaces the cylinder. Clear **Preview** to restore the cylinder. Closing the page stops the calculation. Reopen the same scan to run it again. The preview stays in browser memory. The ZIP always contains the captures and positions.
 
@@ -64,7 +64,7 @@ The scene uses WebGL 2. Three.js and the model are served locally. Moving the vi
 
 The initial estimate covers capture time on the Pi. It changes immediately with the profile and settling delay. The table assumes 1 s of settling, 2.5 s per photo including camera startup, one test shot, 3 ms per microstep and 260 ms per move. Verify these initial values on your scanner. Adding 0.5 s of settling adds 1 minute to High and 5 min 24 s to Very High.
 
-During a scan, the page shows elapsed time and estimated time remaining. The Pi accounts for pending photos, moves and pauses, and updates its capture and motor timing estimates as it runs. It saves these measurements in a separate file for each resolution. Accelerated simulation uses its own timer and leaves the hardware estimates unchanged. The displayed time excludes downloading and reconstruction on the PC.
+During a scan, the page shows elapsed time and estimated time remaining. The Pi accounts for pending photos, moves and pauses, and updates its capture and motor timing estimates as it runs. It saves these measurements in a separate file for each resolution. The displayed time excludes downloading and reconstruction on the PC.
 
 ## Build from source
 
@@ -72,19 +72,18 @@ This folder contains the Rust and Blazor sources and 3D assets. Build the execut
 
 ### Test on Windows
 
-Run these commands in PowerShell, then open [Vela locally](http://127.0.0.1:8787/). Press Ctrl+C to stop the server. Simulation saves only positions and the manifest in `scans`.
+Run these commands in PowerShell, then open [Vela locally](http://127.0.0.1:8787/). Press Ctrl+C to stop the server. On a PC without Pi hardware, the interface reports unavailable devices and blocks capture.
 
 ```powershell
 cargo test --locked
 dotnet publish ui/Vela.csproj -c Release -o publication
 $env:SCANNER_WEB = (Resolve-Path publication/wwwroot).Path
-$env:SCANNER_REAL = "0"
 cargo run --locked -- serve
 ```
 
 ### Reproduce the 3D view
 
-The `generate_scene.py` script builds the platter and camera from simple shapes without external CAD files. Use Python 3 to run `python generate_scene.py` and rebuild `ui/wwwroot/scanner.bin`, or add `--check` to validate it. This model is for display only. With Node.js 22, run `node --experimental-default-type=module test-scene.mjs` to check dimensions, five poses and simulated mesh generation after one Low turn. Three.js and OrbitControls include their [MIT license](ui/wwwroot/vendor/three-LICENSE.txt).
+The `generate_scene.py` script builds the platter and camera from simple shapes without external CAD files. Use Python 3 to run `python generate_scene.py` and rebuild `ui/wwwroot/scanner.bin`, or add `--check` to validate it. This model is for display only. With Node.js 22, run `node --experimental-default-type=module test-scene.mjs` to check dimensions, five poses and preview generation from test images. Three.js and OrbitControls include their [MIT license](ui/wwwroot/vendor/three-LICENSE.txt).
 
 ### Build the Pi kit on Linux
 
@@ -99,7 +98,7 @@ The script checks the scene, runs the Rust tests, compiles the Pi executable and
 
 ## Install on the Pi
 
-Use Raspberry Pi OS Bookworm or later with SSH enabled. If a previous version of scanner-pi is installed, back up its files before replacing the site and program. The installer preserves captures and configuration. Before upgrading, set `SCANNER_REAL=0` in `/etc/scanner-pi.env` and stop the service with no scan in progress.
+Use Raspberry Pi OS Bookworm or later with SSH enabled. If a previous version of scanner-pi is installed, back up its files before replacing the site and program. The installer preserves captures and configuration. Before upgrading, finish scans, pause calibration, support the arm and stop the service.
 
 1. Install Tailscale on the Pi, connect it to your private network and note its name. From the build PC, replace `utilisateur@nom-du-pi` with your SSH username and the Pi's hostname.
 
@@ -119,7 +118,7 @@ Use Raspberry Pi OS Bookworm or later with SSH enabled. If a previous version of
     curl -fsS http://127.0.0.1:8787/api/status
     ```
 
-    Check that the service is active and `simulation` is `true`. The server listens only on `127.0.0.1:8787`.
+    Check that the service is active and inspect `cameraAvailable` and `motorsAvailable`. The server listens only on `127.0.0.1:8787`.
 
 3. Check that the Pi's Tailscale Serve HTTPS address is available.
 
@@ -138,7 +137,7 @@ Use Raspberry Pi OS Bookworm or later with SSH enabled. If a previous version of
 
     **Access to motors and photos.** The app relies on Tailscale access control and has no additional password. Restrict HTTPS access to the Pi to authorized users before enabling hardware mode. Avoid Funnel and public internet forwarding. Stay with the scanner during movement.
 
-4. Run Low in simulation. Check both series and the ZIP in the history. Then run High and test the stop control. Closing the browser does not stop the scanner.
+4. Open **Calibration** and check the camera with the motors disconnected. Closing the browser does not stop a capture.
 
 ## Enable the hardware
 
@@ -173,11 +172,9 @@ The [Waveshare schematic](https://files.waveshare.com/upload/4/4c/Stepper_Motor_
     ```sh
     sudo systemctl stop scanner-pi
     cd /opt/scanner-pi
-    ./scanner-pi plateau
-    ./scanner-pi bras --monte
     ```
 
-    Without `--tester`, the command does not access any GPIO. For a live test of a motor **with its pinion removed**, run `sudo -u scanner-pi ./scanner-pi plateau --tester` or the equivalent command with `bras`. The program waits for you to type `OUI` before rotating the motor shaft 45° once. Disconnect power before changing the wiring.
+    For a live test of a motor **with its pinion removed**, run `sudo -u scanner-pi ./scanner-pi plateau --tester` or the equivalent command with `bras`. The program waits for you to type `OUI` before rotating the motor shaft 45° once. Disconnect power before changing the wiring.
 
 3. With the reductions assembled, the platter empty and the arm secured without the camera, check the direction and distance of each move separately.
 
@@ -188,20 +185,19 @@ The [Waveshare schematic](https://files.waveshare.com/upload/4/4c/Stepper_Motor_
 
     The platter should rotate 15° and the arm should rise 1°. Use `--inverse` to reverse a test. If needed, set `SCANNER_REVERSE_BRAS=1` or `SCANNER_REVERSE_PLATEAU=1` in the configuration file. The command-line test uses its own options.
 
-4. With motor power disconnected, check the travel path, ribbon cable and restraint by hand across the entire profile. Refit the camera and set the arm horizontal at 0°. Only then set `SCANNER_REAL=1`.
+4. With motor power disconnected, check the travel path, ribbon cable and restraint by hand across the entire profile. Refit the camera and set the arm horizontal at 0°. Start the service when ready.
 
     ```sh
-    sudo nano /etc/scanner-pi.env
     sudo systemctl start scanner-pi
     ```
 
-    After further changes, secure the arm and run `sudo systemctl restart scanner-pi` with no scan running. Restore `SCANNER_REAL=0` to return to simulation.
+    After further changes, secure the arm and run `sudo systemctl restart scanner-pi` with no scan running.
 
 5. Start with Low. Before **every** new scan, safely return the arm to horizontal at 0° by hand. It does not lower automatically. If the arm sags, a motor misses steps or the mechanism binds, stop testing and correct the problem before continuing.
 
 ## Reconstruct from the scan history
 
-After [configuring the PC node](../docs/Noeud.md), check its status in the history and choose **Reconstruire** on a completed hardware scan. The PC downloads the photos, runs COLMAP and returns the model to the Pi. The page shows progress and lets you request cancellation or download the PLY file. A simulated scan does not produce the required JPEGs.
+After [configuring the PC node](../docs/Noeud.md), check its status in the history and choose **Reconstruire** on a completed hardware scan. The PC downloads the photos, runs COLMAP and returns the model to the Pi. The page shows progress and lets you request cancellation or download the PLY file.
 
 ## Retrieve the data
 
@@ -215,7 +211,7 @@ To upgrade the program, finish the scan, secure the arm, stop the service and in
 
 - DRV8825 at 1/16 microstepping, 200 full steps per motor revolution, 6:1 platter reduction and 18:1 arm reduction. Hardware control checks the Pi model and GPIO controller before requesting the six lines.
 - The platter uses 19,200 pulses per turn and the arm uses 160 pulses per degree. For 5° moves, platter steps follow a 267, 266, 267 pulse sequence. Rounding absolute target positions prevents cumulative drift. Check mechanical backlash and missed steps on the hardware.
-- The API accepts `GET /api/status`, `GET /api/scans`, `POST /api/scans` and `POST /api/stop`. Commands require the `X-Scanner: 1` header. An example start request is `{"profile":"high","settleMs":1000,"confirmed":true,"simulation":true}`. The mode must match the server configuration. Arbitrary angles are rejected.
-- Read `GET /api/calibration` for the current series and active profile. POST commands use `/api/calibration/capture`, `/api/calibration/solve`, `/api/calibration/reset` and `/api/calibration/disable`. The [local API example](../docs/Calibration.md#optional-local-api-call) shows how to queue a solve with `squareMm` and check its progress. Only send `referenceMm` with the scan start request when using the measured reference disc and a compatible active profile.
+- The API accepts `GET /api/status`, `GET /api/scans`, `POST /api/scans` and `POST /api/stop`. Commands require the `X-Scanner: 1` header. An example start request is `{"profile":"high","settleMs":1000,"confirmed":true}`. A confirmed request starts real motion after the camera check. Arbitrary angles are rejected.
+- Read `GET /api/calibration` for the current series and active profile. POST to `/api/calibration/auto` with `squareMm` to start or resume, and `/api/calibration/pause` to pause. See the [API example](../docs/Calibration.md#optional-local-api-call). Manual PC jobs still use `capture` and `solve`. Use `reset` for a new series and `disable` to remove the active profile. Only send `referenceMm` with the scan start request when using the measured reference disc and a compatible active profile.
 - To request automatic verification, include `"cubeMm":[50.02,49.94,50.12]` in a real metric scan request, using the actual caliper readings in X, Y, Z order. All three values must be within 40–60 mm. The Pi reserves the reconstruction slot at scan start. A complete capture triggers processing automatically. Omit `cubeMm` for normal scans.
 - Follow `GET /api/status` and `GET /api/reconstruction`, then match the scan ID in `GET /api/scans`. The scan entry and exported ZIP manifest contain `cubeMm`, `cubeMeasuredMm`, `cubeDeltaMm` and `cubeError`. Each delta is the scanned dimension minus the caliper reading in millimetres. A failed fit has `cubeError: true` and no measured dimensions or deltas.

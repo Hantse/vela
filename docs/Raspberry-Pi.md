@@ -1,6 +1,6 @@
 # Install Vela on an existing Raspberry Pi
 
-The kit installs the Rust API and the Blazor app on Raspberry Pi OS using systemd. It preserves the operating system, existing settings and scans. A fresh installation starts in simulation mode. Keep motor power disconnected during software tests.
+The kit installs the Rust API and the Blazor app on Raspberry Pi OS using systemd. It preserves the operating system, existing settings and scans. The installer checks Python, NumPy, OpenCV and rpicam-still and installs missing packages through APT. Have an internet connection and free space available for the first installation. The service checks the camera and GPIO controller at startup. No motor moves until you confirm a scan. Keep motor power disconnected during software tests.
 
 Run `dpkg --print-architecture` on the Pi to choose the kit.
 
@@ -9,7 +9,7 @@ Run `dpkg --print-architecture` on the Pi to choose the kit.
 | `arm64` | [64-bit Raspberry Pi OS](https://github.com/Hantse/vela/releases/latest/download/scanner-pi-arm64.tar.gz) |
 | `armhf` | [32-bit Raspberry Pi OS](https://github.com/Hantse/vela/releases/latest/download/scanner-pi-armhf.tar.gz) |
 
-Use the PC node and Pi kit from [the same release](https://github.com/Hantse/vela/releases). Before updating, back up your scans, finish any capture, support the arm and set `SCANNER_REAL=0` in `/etc/scanner-pi.env`. Restart the service when the scanner is idle. Use the SSH procedure below for updates.
+For reconstruction, use the PC node and Pi kit from [the same release](https://github.com/Hantse/vela/releases). The Pi handles camera calibration on its own. Before updating, back up your scans, finish any capture, support the arm and disconnect motor power. Use the SSH procedure below for updates.
 
 ## First installation on the Pi
 
@@ -37,7 +37,7 @@ Run these commands in a terminal on the Pi with an account that has `sudo` acces
 The PC needs Python 3.10 or later and the OpenSSH commands `ssh` and `scp`. The Pi needs Raspberry Pi OS, systemd, Python 3, SSH and an account with `sudo` access. Use kits from trusted releases or commits. The installer runs the kit’s script with administrator privileges.
 
 1. Check the architecture with `ssh user@vela.local "dpkg --print-architecture"`. Download the matching kit into the repository’s `logiciel/` directory on the PC. Compare its hash with [SHA256SUMS.txt](https://github.com/Hantse/vela/releases/latest/download/SHA256SUMS.txt). In PowerShell, run `Get-FileHash logiciel/scanner-pi-arm64.tar.gz -Algorithm SHA256`.
-2. Finish all scans, support the arm and disconnect motor power. If the Pi is running in hardware mode, set `SCANNER_REAL=0` in `/etc/scanner-pi.env` and run `sudo systemctl restart scanner-pi` while idle. Back up your captures and keep the previous kit in case you need to reinstall it.
+2. Finish all scans, support the arm and disconnect motor power. Pause any ongoing camera calibration. Back up your captures and keep the previous kit in case you need to reinstall it.
 3. Run the following commands from the repository root. The first checks the local archive. The second connects to the Pi, checks the architecture and transfer checksum, installs the kit and verifies the API.
 
     ```powershell
@@ -60,15 +60,15 @@ In the resulting SSH session, check the service and API.
     systemctl is-active scanner-pi
     curl -fsS http://127.0.0.1:8787/api/status
 
-The service should report `active`. Look for `"simulation":true` and `"state":"idle"` in the API response. Keep the tunnel open and visit [Vela](http://127.0.0.1:8787/) on the PC. If the local port is in use, replace the first `8787` with `8788` and open port 8788 in the browser. Run **Low** and check for 16 simulated positions.
+The service should report `active`. Look for `"state":"idle"`, `cameraAvailable` and `motorsAvailable` in the API response. Keep the tunnel open and visit [Vela](http://127.0.0.1:8787/) on the PC. If the local port is in use, replace the first `8787` with `8788` and open port 8788 in the browser. If a device is unavailable, read the hardware message. The GPIO check identifies the controller only. Check the HAT, motor wiring and brake separately before any motion.
 
 The Rust API and Blazor app share one local address. For phone or remote access, install Tailscale separately on the Pi, sign in and follow the [Tailscale Serve and hardware setup instructions](../logiciel/LIRE-MOI.md). Keep Tailscale tokens, Wi-Fi passwords and private SSH keys out of the repository and release artifacts.
 
 ## Set up camera calibration
 
-Follow the [calibration guide](Calibration.md) after testing the hardware and pairing a compatible PC node. Calibration requires a real camera and a fixed lens position. Edit `/etc/scanner-pi.env` and set `SCANNER_LENS_POSITION` to a value you have tested for sharpness. For example, `SCANNER_LENS_POSITION=4.0` requests 4 dioptres. Set `SCANNER_FULL_RES` to the resolution you will use for scanning, then restart the service while idle.
+Open **Calibration** in the Pi app. Use page 2 of the supplied PDF and choose **Lancer la calibration automatique**. Move the board when prompted. The service captures and checks the views, calculates the profile and saves it on the Pi. The camera can be calibrated even if motor control is unavailable.
 
-The Pi uses the same focus setting for the checkerboard and scans. Changing the focus or resolution makes the stored profile incompatible. Start a new calibration series after either change. Existing scans keep their own profiles. Without `SCANNER_LENS_POSITION`, scans use the camera’s default focus mode and guided calibration stays unavailable.
+The [calibration guide](Calibration.md) explains how to adjust focus from the UI, pause and resume, or use the printed disc for metric reconstruction. Existing scans keep their own profiles. The [PC node](Noeud.md) is only needed for reconstruction or the optional manual PC workflow.
 
 ## Build from source
 

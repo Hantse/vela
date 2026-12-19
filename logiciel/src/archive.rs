@@ -17,7 +17,8 @@ use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 pub struct Entry {
     pub id: String,
     pub started_at: u64,
-    pub simulation: bool,
+    #[serde(default, rename = "simulation", skip_serializing)]
+    legacy_placeholder: bool,
     pub state: String,
     pub profile: Profile,
     pub taken: u32,
@@ -52,7 +53,8 @@ pub fn valid_id(id: &str) -> bool {
 pub fn read(dir: &Path) -> Option<Entry> {
     let mut entry: Entry =
         serde_json::from_slice(&fs::read(dir.join("manifest.json")).ok()?).ok()?;
-    if !valid_id(&entry.id)
+    if entry.legacy_placeholder
+        || !valid_id(&entry.id)
         || dir.file_name()? != entry.id.as_str()
         || entry.total != entry.profile.total()
         || entry.taken > entry.total
@@ -74,8 +76,7 @@ pub fn read(dir: &Path) -> Option<Entry> {
         String::new()
     };
     // Le manifeste d'acquisition ne prouve pas qu'un changement d'échelle a réussi.
-    entry.metric = !entry.simulation
-        && !entry.mesh.is_empty()
+    entry.metric = !entry.mesh.is_empty()
         && entry.reference_mm.is_some_and(|mm| {
             (130.0..=150.0).contains(&mm)
                 && fs::read_to_string(dir.join("mesh.mm")).ok() == Some(mm.to_string())
@@ -156,11 +157,7 @@ fn pack(dir: &Path, e: &Entry, mut out: impl Write) -> Result<(), Box<dyn std::e
     for n in 0..e.taken {
         let ring = n / p.views();
         let k = n % p.views();
-        let name = if e.simulation {
-            String::new()
-        } else {
-            filename(n + 1)
-        };
+        let name = filename(n + 1);
         writeln!(
             zip,
             "{},{},{},{},{},{}",
@@ -172,12 +169,10 @@ fn pack(dir: &Path, e: &Entry, mut out: impl Write) -> Result<(), Box<dyn std::e
             name
         )?;
     }
-    if !e.simulation {
-        for n in 1..=e.taken {
-            let name = filename(n);
-            zip.start_file(&name, options)?;
-            io::copy(&mut File::open(dir.join(name))?, &mut zip)?;
-        }
+    for n in 1..=e.taken {
+        let name = filename(n);
+        zip.start_file(&name, options)?;
+        io::copy(&mut File::open(dir.join(name))?, &mut zip)?;
     }
     zip.finish()?;
     out.flush()?;

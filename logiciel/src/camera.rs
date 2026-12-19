@@ -8,6 +8,44 @@ use std::{
     time::{Duration, Instant},
 };
 
+// Listing cameras does not capture an image or request a GPIO line.
+pub fn probe() -> Result<(), String> {
+    let mut child = Command::new("rpicam-still")
+        .arg("--list-cameras")
+        .env_remove("VELA_NODE_TOKEN")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|_| "rpicam-still indisponible sur cet appareil.".to_string())?;
+    let start = Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => break,
+            Ok(None) if start.elapsed() < Duration::from_secs(8) => {
+                thread::sleep(Duration::from_millis(50))
+            }
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err("La caméra ne répond pas. Vérifie la nappe et le pilote.".into());
+            }
+        }
+    }
+    let out = child.wait_with_output().map_err(|e| e.to_string())?;
+    let listed = [out.stdout, out.stderr].iter().any(|b| {
+        String::from_utf8_lossy(b).lines().any(|line| {
+            line.split_once(':')
+                .is_some_and(|(index, name)| index.trim() == "0" && !name.trim().is_empty())
+        })
+    });
+    if out.status.success() && listed {
+        Ok(())
+    } else {
+        Err("Aucune caméra détectée. Vérifie la nappe et le pilote, puis redémarre le Pi.".into())
+    }
+}
+
 pub fn check(stop: &AtomicBool) -> Result<(), String> {
     if stop.load(Ordering::Acquire) {
         Err("Arrêt demandé.".into())
@@ -117,9 +155,63 @@ pub fn capture(
     focus: Option<f64>,
     stop: &AtomicBool,
 ) -> Result<(), String> {
+    expose(
+        camera_command(full_res, focus),
+        dir,
+        name,
+        focus.map(|_| resolution(full_res)),
+        stop,
+    )
+}
+
+fn lens_position(metadata: &str) -> Option<f64> {
+    metadata.lines().find_map(|line| {
+        let (key, value) = line.split_once('=')?;
+        if key.trim() == "LensPosition" {
+            parse_focus(value.trim()).ok()
+        } else {
+            None
+        }
+    })
+}
+
+// Probe once at the working distance. Only subsequent locked shots enter the profile.
+pub fn autofocus(dir: &Path, full_res: bool, stop: &AtomicBool) -> Result<f64, String> {
+    let path = dir.join(".focus.txt");
+    if path.exists() {
+        fs::remove_file(&path).map_err(|e| format!("Métadonnées inaccessibles ({e})."))?;
+    }
+    let mut cmd = camera_command(full_res, None);
+    cmd.args([
+        "--autofocus-on-capture",
+        "--metadata-format",
+        "txt",
+        "--metadata",
+    ])
+    .arg(&path);
+    let result = expose(cmd, dir, None, Some(resolution(full_res)), stop).and_then(|_| {
+        fs::read_to_string(&path)
+            .ok()
+            .and_then(|data| lens_position(&data))
+            .ok_or_else(|| {
+                "Position de l’objectif indisponible. Indique une valeur dans les options avancées."
+                    .to_string()
+            })
+    });
+    let _ = fs::remove_file(path);
+    result
+}
+
+fn expose(
+    mut command: Command,
+    dir: &Path,
+    name: Option<&str>,
+    size: Option<(u32, u32)>,
+    stop: &AtomicBool,
+) -> Result<(), String> {
     check(stop)?;
     let part = dir.join(".capture.jpg");
-    let mut child = camera_command(full_res, focus)
+    let mut child = command
         .arg("--output")
         .arg(&part)
         .stdin(Stdio::null())
@@ -130,7 +222,7 @@ pub fn capture(
     let result = loop {
         match child.try_wait() {
             Ok(Some(s)) if s.success() => {
-                break verify(&part, focus.map(|_| resolution(full_res)))
+                break verify(&part, size)
                     .map_err(|e| format!("Photo absente ou incomplète ({e})."));
             }
             Ok(Some(s)) => {
@@ -168,6 +260,22 @@ pub fn capture(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn focus_probe_requires_a_finite_lens_position() {
+        assert_eq!(
+            lens_position("ExposureTime=52\nLensPosition=4.125\n"),
+            Some(4.125)
+        );
+        for bad in [
+            "LensPosition=NaN",
+            "LensPosition=-1",
+            "LensPosition=99",
+            "OtherLensPosition=4.0",
+        ] {
+            assert_eq!(lens_position(bad), None);
+        }
+    }
 
     #[test]
     fn same_manual_focus_and_resolution_for_each_capture() {

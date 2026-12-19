@@ -6,63 +6,54 @@ Use page 2 to calibrate the camera. Use page 1 to set the scale of a reconstruct
 
 ![Disc and camera target](../site/assets/targets.svg)
 
-## 1. Prepare the printer and node
+## 1. Prepare the board
 
-1. Print both pages on matte stock at **100%**, with scaling and fit-to-page disabled. Check the 100 mm line on each sheet with a ruler. Reprint if the horizontal and vertical scales differ. Avoid glare, curled paper and uneven adhesive.
-2. Install the same [release](https://github.com/Hantse/vela/releases) on the [Pi](Raspberry-Pi.md) and [PC](Noeud.md). Keep the two node executables, `metric.py` and `requirements-metric.txt` together.
-3. On the PC, use Python 3.11 or later. In the folder containing the node, install the optional dependencies. A virtual environment lets you keep the calibration tools separate from other Python projects.
+Install the [Pi kit](Raspberry-Pi.md). Its single service starts the web app, checks the camera and runs the optical calculation locally. The motors stay still. You can calibrate with motor power disconnected and without setting up a PC node.
 
-**Windows PowerShell**
+1. Print **page 2** of the A4 PDF on matte paper at **100%**. Turn off fit-to-page. Check the 100 mm reference lines with a ruler and reprint if the scales differ.
+2. Mount the sheet on a flat, rigid backing. The board has 10 × 7 squares and 9 × 6 inner corners. Measure the width of all ten squares, nominally 160 mm, and divide by ten.
+3. In the Pi app, open **Calibration**. Check **Côté d’une case en mm**. The default is 16 mm. Hold the full board near the centre of the frame at the distance where you will scan objects.
 
-```powershell
-py -3 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements-metric.txt
-$env:VELA_PYTHON = (Resolve-Path .\.venv\Scripts\python.exe).Path
-```
+## 2. Start automatic calibration
 
-**Linux**
+Choose **Lancer la calibration automatique** once. The Pi sets the focus and captures the series. Leave the lens and camera mount untouched.
 
-```sh
-python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements-metric.txt
-export VELA_PYTHON="$PWD/.venv/bin/python"
-```
+- Hold the board still for each shot. When a view is accepted, follow the next prompt. Change its tilt and move it towards different frame edges. Keep all the squares visible with a light margin. Rotating a flat board on the platter alone provides too little variation.
+- Watch the accepted count and last image. The Pi discards missing, blurred, too small or near-identical views. After six consecutive rejections it stops trying. Adjust the board or lighting, then resume.
+- **Mettre en pause** keeps the accepted views. **Reprendre la calibration** continues with the same focus, square size and resolution. A browser disconnect leaves the job running. After a service restart, resume from the page. A new series clears the previous board photos and keeps the last successful profile until a replacement is validated.
 
-Start the [node](Noeud.md) from that shell. The Rust node invokes OpenCV only for camera calibration and metric scaling. A regular scan needs no Python package on the Pi. Keep the node and its helper scripts in a trusted directory.
+If the [camera driver](https://www.raspberrypi.com/documentation/accessories/camera-software.html) does not report its lens position, enter a known sharp value in **Options avancées** before starting. An existing `SCANNER_LENS_POSITION` setting takes precedence. If the camera is unavailable, check the CSI ribbon and camera driver with the Pi powered down before reconnecting hardware. Restart the Pi after connecting the camera.
 
-## 2. Fix focus and resolution
+## 3. Check the result
 
-Check that the camera driver supports manual lens positioning. With the scanner idle and the arm supported, test the focus on a detailed object at the intended working distance. For a compatible driver, try `rpicam-still --autofocus-mode manual --lens-position 4.0 -o focus.jpg` on the Pi. Inspect the result. Treat this value as a starting point and tune it for your lens.
+After 12 accepted views, the Pi estimates the lens parameters and saves a valid profile automatically. If coverage is poor, follow the feedback and resume with four more views at a time, up to 24. If the full series fails, correct the focus, lighting or board placement and start a fresh series.
 
-Set `SCANNER_LENS_POSITION` in `/etc/scanner-pi.env` to the value that produces a sharp image. Keep the same `SCANNER_FULL_RES` setting during calibration and scanning. Restart the service with `sudo systemctl restart scanner-pi` only when idle. Complete the [hardware checks](../logiciel/LIRE-MOI.md) before enabling real mode. The calibration commands only capture pictures. They do not home or move either axis.
+Check the retained view count and RMS reprojection error. This measures the corner fit in pixels. Vela requires at least ten useful views and rejects profiles above 1.5 pixels RMS. Check dimensional accuracy separately with an object of known length.
 
-## 3. Estimate the camera profile
-
-1. Mount the **page 2** chessboard on a flat, rigid backing. The pattern has 10 × 7 squares and 9 × 6 inner corners. Measure the width of all ten squares, nominally 160 mm, and divide by ten.
-2. From the acquisition screen, follow **Calibration** to the dedicated `/calibration` page. Enter the measured square size under **Côté mesuré en mm**. The nominal value is 16 mm.
-3. Choose **Prendre une photo** for each of 12–24 sharp views. Move the board between views. Vary tilt, distance and position, including the edges of the frame. Keep the complete pattern visible. Use **Dernière photo** to inspect framing. Rotating a flat board around a single axis provides too little variation.
-4. Choose **Lancer la calibration** once. The page shows progress as the PC node downloads the photos, detects corners and estimates the lens parameters. The node needs at least ten distinct usable views with varied tilt and enough image coverage. If it rejects the series, improve the lighting and vary the board positions.
-5. Check the accepted view count and RMS reprojection error. RMS measures the corner fit in pixels. Profiles above 1.5 pixels RMS are rejected. The Pi saves the successful profile for subsequent scans. Use **Acquisition** to return to the scanner.
-
-Recalibrate after changing the camera, lens, focus, resolution or cropping. Vela cannot detect a replacement camera of the same type. Check dimensional accuracy separately with an object of known length.
+Choose **Acquisition** to return. The Pi reuses the saved focus and profile for new scans at the same resolution. Recalibrate after changing the camera, lens, focus, resolution or cropping. Vela cannot detect a replacement camera of the same type.
 
 Vela uses the [OpenCV calibration model](https://docs.opencv.org/4.x/dc/dbb/tutorial_py_calibration.html) with two radial and two tangential terms. The worker converts pixel centres to [COLMAP coordinates](https://colmap.github.io/faq.html#using-calibration-from-opencv-kalibr-or-other-tools) before storing the profile. A scan snapshots the compatible profile so later calibration changes do not alter its reconstruction.
 
 ### Optional local API call
 
-After capturing 12–24 photos in hardware mode, you can start the same calculation from a terminal on the Pi. Use the measured square size in millimetres. Skip the POST if you already started the job in the app.
+The app already makes these calls. To automate the same workflow from the Pi, use the measured square size in millimetres.
 
 ```sh
-curl -i http://127.0.0.1:8787/api/calibration/solve \
+curl -i http://127.0.0.1:8787/api/calibration/auto \
   -H 'X-Scanner: 1' -H 'Content-Type: application/json' \
   --data '{"squareMm":16}'
 curl -sS http://127.0.0.1:8787/api/calibration
-curl -sS http://127.0.0.1:8787/api/reconstruction
 ```
 
-`202 Accepted` queues the job. Calibration and reconstruction share one slot. If the configured node is offline, the job waits for it to connect. Repeat the two GET requests to follow progress. The first returns the series `id`, `state`, `message` and compatible `profile`. Read `progress` from the second when `kind` is `calibration` and `scanId` matches the series. Wait until `state` is `completed` before using the new profile. On `error`, read the message and the PC log.
+`202 Accepted` starts a background task. Read `state`, `message`, `count`, `target` and `profile` from the GET response. POST to `/api/calibration/pause` with the same header to pause. Repeat the first call to resume.
+
+### Optional PC workflow
+
+The manual controls under **Options avancées** use a fixed `SCANNER_LENS_POSITION` and a [configured PC node](Noeud.md) with the metric dependencies. Collect 12–24 views with **Prendre une photo** and choose **Calculer sur le PC**. The manual series uses `/api/calibration/capture` and `/api/calibration/solve`. Start a fresh series to switch methods.
 
 ## 4. Set the scale for a scan
+
+Metric reconstruction and cube verification require the [PC node](Noeud.md) and its [metric dependencies](../reconstruction/README.md#optional-camera-profile-and-millimetre-scale). Print **page 1** at 100% and check the scale as above.
 
 1. Remove the chessboard. Cut out the **page 1** disc, including the Ø22 mm centre hole. Align it with the centre bolt and attach it flat with removable matte adhesive. The Ø174 mm disc leaves 18 mm at the rim and keeps the service plug accessible. Check that the disc cannot slip or catch on the arm.
 2. Measure the actual centre distance between markers **00** and **06**, nominally 140 mm. The small numbers identify the tags. Measure between the centres of the black squares. Check the perpendicular 03–09 span as well. If the two measurements differ materially, reprint or remount.

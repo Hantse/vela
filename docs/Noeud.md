@@ -25,7 +25,7 @@ Copy the full HTTPS hostname displayed by Tailscale. If you changed `SCANNER_POR
 
 Install Tailscale and [COLMAP with CUDA](https://colmap.github.io/install.html). Check that `colmap -h` lists `patch_match_stereo` and `poisson_mesher`. Download the node for [Windows x64](https://github.com/Hantse/vela/releases/latest/download/vela-node-windows-x64.zip) or [Linux x64](https://github.com/Hantse/vela/releases/latest/download/vela-node-linux-x64.zip). Use the [same release](https://github.com/Hantse/vela/releases) as the Pi, especially for calibration and scale jobs. Extract the complete package. On Linux, run `chmod +x vela-node vela-reconstruct` in the extracted folder. The [CLI guide](../reconstruction/README.md) includes source build instructions.
 
-For guided camera calibration and millimetre output, install Python 3.11+ and the optional OpenCV packages in a virtual environment. Follow the [native setup commands](../reconstruction/README.md#optional-camera-profile-and-millimetre-scale) before starting the node. These commands install `requirements-metric.txt` and set `VELA_PYTHON` and `VELA_METRIC_SCRIPT`. Keep the shell open. The node uses a trusted local `metric.py` next to the executable by default. Review the [calibration procedure](Calibration.md) before capturing the checkerboard or scale target.
+Automatic camera calibration runs on the Pi. For the optional manual PC calibration, cube verification or millimetre output, install Python 3.11+ and the optional OpenCV packages in a virtual environment. Follow the [native setup commands](../reconstruction/README.md#optional-camera-profile-and-millimetre-scale) before starting the node. These commands install `requirements-metric.txt` and set `VELA_PYTHON` and `VELA_METRIC_SCRIPT`. Keep the shell open. The node uses a trusted local `metric.py` next to the executable by default. Review the [calibration procedure](Calibration.md) before capturing the checkerboard or scale target.
 
 ## 3. Start the node
 
@@ -65,7 +65,7 @@ Use `vela-node --once` to poll once, process at most one job and exit. Without t
 ## 4. Request a job
 
 1. Wait for the scanner interface to show an online node. A queued job can also wait for a PC that connects later. Vela handles one job at a time.
-2. If you want metric output, complete [camera calibration](Calibration.md) before scanning the object. Use the printed scale target and the measured distance between opposite marker centres during the scan. Calibration requires a real camera. Simulated scans contain no photos.
+2. If you want metric output, complete [camera calibration](Calibration.md) before scanning the object. Use the printed scale target and the measured distance between opposite marker centres during the scan. Calibration requires a real camera. Only captured photos can be reconstructed.
 3. For a stationary background, prepare optional [PNG masks](../reconstruction/README.md#prepare-the-photos) before requesting reconstruction. Place them in `VELA_WORK/masques/scan-123/image_0001.jpg.png`, adjusting the scan ID and photo number. If that directory exists, every photo needs a matching mask.
 4. Request reconstruction for a completed physical scan. Progress tracks image transfer and processing stages. It does not predict remaining time.
 5. Download the PLY from scan history. Check the reported units, inspect the surface and verify a known dimension. When a scale measurement fails, Vela withholds the result from the Pi. An unscaled mesh may remain on the PC.

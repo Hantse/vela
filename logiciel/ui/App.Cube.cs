@@ -10,7 +10,7 @@ public partial class App
     bool checkCube;
 
     // A configured but offline node can collect the reserved job when it reconnects.
-    bool CubeReady => online && !Busy && !sending && status is { Simulation: false }
+    bool CubeReady => online && !Busy && !sending && HardwareReady
         && calibration is { Metric: true, ReferenceMm: not null, CameraBusy: false, NodeBusy: false }
         && !nodeFailed && !nodeSending && node?.Enabled == true && !Reconstructing;
 

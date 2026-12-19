@@ -23,6 +23,8 @@ use std::{
 };
 use tokio_util::io::ReaderStream;
 
+mod automatic;
+
 const MAX_PHOTOS: u32 = 24;
 const MIN_PHOTOS: u32 = 12;
 const FILE: &str = "calibration.json";
@@ -100,6 +102,8 @@ impl LensProfile {
 struct Active {
     focus: f64,
     profile: LensProfile,
+    #[serde(default)]
+    local: bool,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -111,6 +115,13 @@ pub struct Session {
     focus: f64,
     #[serde(default)]
     solved: bool,
+    // Present only for an on-device series. Older manual sessions stay readable.
+    #[serde(default)]
+    square_mm: Option<f64>,
+    #[serde(default)]
+    attempts: u32,
+    #[serde(default)]
+    target: u32,
 }
 
 fn valid_id(id: &str) -> bool {
@@ -120,8 +131,8 @@ fn valid_id(id: &str) -> bool {
 
 impl Session {
     fn matches(&self, cfg: &Config) -> bool {
-        cfg.real
-            && cfg.focus == Some(self.focus)
+        cfg.hardware.camera_available
+            && (cfg.focus == Some(self.focus) || cfg.focus.is_none() && self.square_mm.is_some())
             && camera::resolution(cfg.full_res) == (self.width, self.height)
     }
 }
@@ -132,6 +143,8 @@ pub struct Store {
     active: Option<Active>,
     #[serde(skip)]
     pub capturing: bool,
+    #[serde(skip)]
+    progress: Option<automatic::Progress>,
 }
 
 impl Store {
@@ -143,11 +156,17 @@ impl Store {
         };
         let state: Self =
             serde_json::from_slice(&bytes).map_err(|e| format!("Calibration illisible ({e})."))?;
-        if state
-            .session
+        if state.session.as_ref().is_some_and(|s| {
+            !valid_id(&s.id)
+                || s.count > MAX_PHOTOS
+                || !(0.0..=32.0).contains(&s.focus)
+                || s.square_mm.is_some_and(|mm| {
+                    !(1.0..=100.0).contains(&mm) || !(MIN_PHOTOS..=MAX_PHOTOS).contains(&s.target)
+                })
+        }) || state
+            .active
             .as_ref()
-            .is_some_and(|s| !valid_id(&s.id) || s.count > MAX_PHOTOS)
-            || state.active.as_ref().is_some_and(|a| !a.profile.valid())
+            .is_some_and(|a| !a.profile.valid() || !(0.0..=32.0).contains(&a.focus))
         {
             return Err("Fichier de calibration incorrect.".into());
         }
@@ -160,18 +179,40 @@ impl Store {
             .and_then(|_| fs::rename(path, dir.join(FILE)))
             .map_err(storage)
     }
-    pub fn compatible(&self, cfg: &Config) -> Option<&LensProfile> {
+    fn matching(&self, cfg: &Config) -> Option<&Active> {
         let a = self.active.as_ref()?;
-        (cfg.real
-            && cfg.focus == Some(a.focus)
+        ((cfg.focus == Some(a.focus) || cfg.focus.is_none() && a.local)
             && (a.profile.width, a.profile.height) == camera::resolution(cfg.full_res))
-        .then_some(&a.profile)
+        .then_some(a)
+    }
+
+    pub fn compatible(&self, cfg: &Config) -> Option<&LensProfile> {
+        self.matching(cfg)
+            .filter(|_| cfg.hardware.camera_available)
+            .map(|a| &a.profile)
+    }
+
+    pub fn scan_focus(&self, cfg: &Config) -> Option<f64> {
+        cfg.focus.or_else(|| {
+            self.matching(cfg)
+                .filter(|_| cfg.hardware.camera_available)
+                .map(|a| a.focus)
+        })
     }
 
     fn replace(&mut self, cfg: &Config) -> Result<(), ApiError> {
         let focus = cfg.focus.ok_or_else(|| {
             conflict("Règle SCANNER_LENS_POSITION pour verrouiller la mise au point.")
         })?;
+        self.new_series(cfg, focus, None)
+    }
+
+    fn new_series(
+        &mut self,
+        cfg: &Config,
+        focus: f64,
+        square_mm: Option<f64>,
+    ) -> Result<(), ApiError> {
         let (width, height) = camera::resolution(cfg.full_res);
         let stamp = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -187,21 +228,31 @@ impl Store {
             width,
             height,
             solved: false,
+            square_mm,
+            attempts: 0,
+            target: MIN_PHOTOS,
         });
         if let Err(e) = next.persist(&cfg.data) {
             let _ = fs::remove_dir(target);
             return Err(e);
         }
         *self = next;
+        Self::cleanup(cfg, old);
+        Ok(())
+    }
+
+    fn cleanup(cfg: &Config, old: Option<Session>) {
         // Ne supprimer que les clichés de la session précédente après validation du nouvel état.
         if let Some(old) = old {
             let path = cfg.data.join(old.id);
-            for n in 1..=old.count {
+            for n in 1..=MAX_PHOTOS {
                 let _ = fs::remove_file(path.join(filename(n)));
+            }
+            for file in ["corners.json", "corners.tmp", ".capture.jpg"] {
+                let _ = fs::remove_file(path.join(file));
             }
             let _ = fs::remove_dir(path);
         }
-        Ok(())
     }
 
     pub fn complete(
@@ -230,6 +281,7 @@ impl Store {
         next.active = Some(Active {
             focus: session.focus,
             profile: model,
+            local: session.square_mm.is_some(),
         });
         next.persist(&cfg.data)?;
         *self = next;
@@ -244,6 +296,8 @@ pub fn routes() -> Router<Shared> {
         .route("/calibration/reset", post(reset))
         .route("/calibration/disable", post(disable))
         .route("/calibration/solve", post(solve))
+        .route("/calibration/auto", post(automatic::start))
+        .route("/calibration/pause", post(automatic::pause))
         .route("/calibration/{id}/{file}", get(photo))
 }
 
@@ -259,12 +313,16 @@ async fn status(State(s): State<Shared>, Extension(q): Extension<Queue>) -> Json
     } else {
         String::new()
     };
-    let (state, message) = if !cfg.real {
+    let local = automatic::helper().is_some();
+    let local_series = session.is_some_and(|c| c.square_mm.is_some());
+    let (state, message) = if let Some(p) = &store.progress {
+        (p.state, p.message.as_str())
+    } else if !cfg.hardware.camera_available {
         (
             "idle",
-            "Le damier nécessite la caméra réelle. Aucun profil simulé n’est créé.",
+            "Caméra indisponible. Vérifie le branchement et le pilote, puis redémarre le Pi.",
         )
-    } else if cfg.focus.is_none() {
+    } else if cfg.focus.is_none() && !local {
         (
             "idle",
             "Règle SCANNER_LENS_POSITION puis redémarre le service.",
@@ -280,6 +338,11 @@ async fn status(State(s): State<Shared>, Extension(q): Extension<Queue>) -> Json
         status
     } else if session.is_some_and(|c| c.solved) {
         ("completed", "Calibration calculée.")
+    } else if local_series {
+        (
+            "paused",
+            "Série enregistrée. Reprends la calibration quand le damier est en place.",
+        )
     } else if count > 0 {
         (
             "collecting",
@@ -288,19 +351,32 @@ async fn status(State(s): State<Shared>, Extension(q): Extension<Queue>) -> Json
     } else {
         ("idle", "Place le damier dans le champ de la caméra.")
     };
+    let profile = store
+        .matching(cfg)
+        .filter(|_| cfg.hardware.camera_available);
+    let focus = cfg
+        .focus
+        .or_else(|| session.map(|c| c.focus))
+        .or_else(|| profile.map(|a| a.focus));
     Json(
-        json!({"simulation":!cfg.real,"enabled":q.enabled(),"focus":cfg.focus,
+        json!({"cameraAvailable":cfg.hardware.camera_available,"enabled":q.enabled(),"focus":focus,
+        "automatic":store.capturing && store.progress.is_some(),"local":local,
+        "localSeries":local_series,"fixedByConfig":cfg.focus.is_some(),
+        "attempts":session.map_or(0,|c|c.attempts),"target":session.map_or(MIN_PHOTOS,|c|c.target),
+        "squareMm":session.and_then(|c| c.square_mm),
         "width":width,"height":height,"id":id,"count":count,"lastPhoto":photo,
-        "state":state,"message":message,"profile":store.compatible(cfg)}),
+        "state":state,"message":message,"profile":profile.map(|a|&a.profile)}),
     )
 }
 
 fn available(s: &Shared, store: &Store) -> Result<(), ApiError> {
-    if !s.config.real {
-        return Err(conflict(
-            "La calibration nécessite la caméra réelle. Désactive la simulation après les essais.",
-        ));
+    if !s.config.hardware.camera_available {
+        return Err(conflict("La caméra est indisponible sur ce Pi."));
     }
+    idle(s, store)
+}
+
+fn idle(s: &Shared, store: &Store) -> Result<(), ApiError> {
     if s.shutdown.load(Ordering::Acquire) {
         return Err(conflict("Arrêt du service en cours."));
     }
@@ -312,9 +388,17 @@ fn available(s: &Shared, store: &Store) -> Result<(), ApiError> {
 
 async fn reset(State(s): State<Shared>, Extension(q): Extension<Queue>) -> Result<Code, ApiError> {
     let mut store = s.calibration.lock().unwrap_or_else(|e| e.into_inner());
-    available(&s, &store)?;
-    store.replace(&s.config)?;
+    if !s.config.hardware.camera_available {
+        return Err(conflict("Caméra réelle indisponible."));
+    }
+    idle(&s, &store)?;
+    let mut next = store.clone();
+    let old = next.session.take();
+    next.progress = None;
+    next.persist(&s.config.data)?;
+    *store = next;
     q.cancel_calibration();
+    Store::cleanup(&s.config, old);
     Ok(Code::NO_CONTENT)
 }
 
@@ -341,6 +425,11 @@ fn take(s: Shared, q: Queue) -> Result<Code, ApiError> {
             store.replace(cfg)?;
         }
         let c = store.session.as_ref().unwrap();
+        if c.square_mm.is_some() {
+            return Err(conflict(
+                "Reprends la calibration automatique ou recommence la série.",
+            ));
+        }
         if !c.matches(cfg) {
             return Err(conflict(
                 "Réinitialise la série après modification de la mise au point ou de la résolution.",
@@ -425,7 +514,11 @@ async fn solve(
     let c = store
         .session
         .as_ref()
-        .filter(|c| c.matches(&s.config) && (MIN_PHOTOS..=MAX_PHOTOS).contains(&c.count))
+        .filter(|c| {
+            c.square_mm.is_none()
+                && c.matches(&s.config)
+                && (MIN_PHOTOS..=MAX_PHOTOS).contains(&c.count)
+        })
         .ok_or_else(|| conflict("Prends entre 12 et 24 photos avec les mêmes réglages."))?;
     let folder = s.config.data.join(&c.id);
     if !(1..=c.count).all(|n| folder.join(filename(n)).is_file()) {
@@ -508,6 +601,40 @@ mod tests {
     }
 
     #[test]
+    fn local_focus_is_persisted_and_only_applied_to_matching_scans() {
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let mut cfg = Config {
+            data: std::env::temp_dir().join(format!("vela-focus-{stamp}")),
+            hardware: crate::scan::Hardware::fixture(),
+            full_res: false,
+            focus: None,
+            reverse_arm: false,
+            reverse_table: false,
+        };
+        fs::create_dir(&cfg.data).unwrap();
+        let mut store = Store::default();
+        store.new_series(&cfg, 4.125, Some(16.0)).unwrap();
+        let session = store.session.as_mut().unwrap();
+        session.count = 12;
+        let id = session.id.clone();
+        store.complete(&cfg, &id, 12, model()).unwrap();
+        let saved = Store::load(&cfg.data).unwrap();
+        assert_eq!(saved.scan_focus(&cfg), Some(4.125));
+        assert_eq!(saved.compatible(&cfg), Some(&model()));
+        cfg.full_res = true;
+        assert!(saved.scan_focus(&cfg).is_none());
+        assert!(saved.compatible(&cfg).is_none());
+        cfg.full_res = false;
+        cfg.focus = Some(5.);
+        assert_eq!(saved.scan_focus(&cfg), Some(5.));
+        assert!(saved.compatible(&cfg).is_none());
+        fs::remove_dir_all(&cfg.data).unwrap();
+    }
+
+    #[test]
     fn reset_keeps_the_last_success_only_for_matching_camera_settings() {
         let stamp = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -515,7 +642,7 @@ mod tests {
             .as_nanos();
         let mut cfg = Config {
             data: std::env::temp_dir().join(format!("vela-board-{stamp}")),
-            real: true,
+            hardware: crate::scan::Hardware::fixture(),
             full_res: false,
             focus: Some(4.0),
             reverse_arm: false,
@@ -552,7 +679,7 @@ mod tests {
         cfg.full_res = true;
         assert!(saved.compatible(&cfg).is_none());
         cfg.full_res = false;
-        cfg.real = false;
+        cfg.hardware.camera_available = false;
         assert!(saved.compatible(&cfg).is_none());
         fs::remove_dir_all(&cfg.data).unwrap();
     }

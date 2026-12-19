@@ -3,34 +3,35 @@ use crate::motion::{Axis, Motors, PAR_DEGRE_BRAS, TOUR};
 use std::io::{self, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-const USAGE: &str = "Usage : scanner-pi plateau|bras [--monte] [--inverse] [--tester]";
+const USAGE: &str = "Usage : scanner-pi plateau|bras [--monte] [--inverse] --tester";
 
 struct Test {
     axis: Axis,
     mounted: bool,
     reverse: bool,
-    real: bool,
 }
 
 impl Test {
     fn parse(args: &[String]) -> Result<Self, String> {
         let mut axis = None;
-        let (mut mounted, mut reverse, mut real) = (false, false, false);
+        let (mut mounted, mut reverse, mut authorized) = (false, false, false);
         for arg in args {
             match arg.as_str() {
                 "plateau" if axis.is_none() => axis = Some(Axis::Plateau),
                 "bras" if axis.is_none() => axis = Some(Axis::Bras),
                 "--monte" => mounted = true,
                 "--inverse" => reverse = true,
-                "--tester" => real = true,
+                "--tester" if !authorized => authorized = true,
                 _ => return Err(format!("Argument inconnu ou en trop « {arg} ». {USAGE}")),
             }
+        }
+        if !authorized {
+            return Err(USAGE.to_string());
         }
         Ok(Self {
             axis: axis.ok_or(USAGE)?,
             mounted,
             reverse,
-            real,
         })
     }
 
@@ -58,7 +59,7 @@ pub fn run(args: &[String], cancel: &AtomicBool) -> Result<(), String> {
     if args.iter().any(|a| a == "-h" || a == "--help") {
         println!("{USAGE}");
         println!("Sans --monte, retire le pignon. Avec --monte, sécurise l’axe et son réducteur.");
-        println!("--inverse change le sens. Sans --tester, simulation sans accès GPIO.");
+        println!("--inverse change le sens. --tester est obligatoire.");
         return Ok(());
     }
     let test = Test::parse(args)?;
@@ -70,21 +71,17 @@ pub fn run(args: &[String], cancel: &AtomicBool) -> Result<(), String> {
         u8::from(test.reverse)
     );
     println!("{pulses} impulsions • déplacement théorique de {description}.");
-    if test.real && !confirm().map_err(|e| format!("Confirmation impossible ({e})."))? {
+    if !confirm().map_err(|e| format!("Confirmation impossible ({e})."))? {
         println!("Annulé.");
         return Ok(());
     }
     if cancel.load(Ordering::Acquire) {
         return Err("Essai annulé.".into());
     }
-    let mut motors = Motors::open(test.real)?;
+    let mut motors = Motors::open()?;
     motors.turn(test.axis, pulses, test.reverse, cancel)?;
     motors.release()?;
-    if test.real {
-        println!("Impulsions envoyées. Moteurs libérés. Contrôle le déplacement réel.");
-    } else {
-        println!("Simulation terminée. Aucun accès aux GPIO.");
-    }
+    println!("Impulsions envoyées. Moteurs libérés. Contrôle le déplacement réel.");
     Ok(())
 }
 
@@ -103,15 +100,15 @@ mod tests {
 
     #[test]
     fn bench_moves_at_sixteenth_steps() {
-        let loose = parse("bras").unwrap();
+        let loose = parse("bras --tester").unwrap();
         assert_eq!(loose.movement().0, 400);
-        assert!(!loose.real && !loose.reverse);
-        let arm = parse("bras --monte --inverse").unwrap();
+        assert!(!loose.reverse);
+        let arm = parse("bras --monte --inverse --tester").unwrap();
         assert_eq!(arm.movement().0, 160);
-        assert!(arm.reverse && !arm.real);
+        assert!(arm.reverse);
         let table = parse("--monte plateau --tester").unwrap();
         assert_eq!(table.movement().0, 800);
-        assert!(table.real);
+        assert!(parse("bras").is_err());
     }
 
     #[test]

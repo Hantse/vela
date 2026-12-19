@@ -1,5 +1,9 @@
 # Assemble the Vela prototype
 
+[Download the illustrated assembly manual · A4 PDF](vela-assembly.pdf)
+
+Follow the 28 numbered operations in the PDF. Orange highlights the parts to add. Check the hardware against the [bill of materials](../Nomenclature.csv) before printing the large parts.
+
 Download the [STL files for the current release](https://github.com/Hantse/vela/releases/latest/download/vela-stl.zip). For an earlier version, use the matching archive and guide from the [release notes](https://github.com/Hantse/vela/releases).
 
 Download the [interactive model](../Visite.html) and open it in a browser. Part IDs match the [STL files](../STL/) and the bodies in the [STEP assembly](../Scanner.step). IDs starting with R, RE, RB or RS identify purchased parts or volumes used to check clearance. The model omits the cables and most fasteners.
@@ -46,7 +50,16 @@ S01 includes the [Vela engraving](Logo.md). A smooth Vela housing also fits.
 
 Fit P01 through P05 as shown in the [platter guide](Plateau.md). The service opening lets you remove the complete platter assembly with the arm still installed. Check free rotation and skirt clearance before the first test.
 
-1. Start in simulation mode. Test the software stop and check the expected photo count.
+1. With motor power disconnected, open [Calibration](Calibration.md) and check the camera. The Pi cannot verify the wiring or direction of the motors.
 2. With the arm supported and no load fitted, check the direction of each axis and then the brake. Confirm the horizontal 0° starting position before each series. The scanner has no home sensor or obstacle detection.
 3. Test the full travel in small increments without a load. Check the cables at the pivot, motor and HAT temperatures, missed steps, platter runout and holding ability with power off. Stop at the first sign of rubbing.
 4. Run a supervised Low test first. Then try High with a matte, textured object for reconstruction. Before resetting the arm, support it and stop the service. Avoid spinning the motors quickly by hand. Do not force the gears while engaged.
+
+## Regenerate the illustrated manual
+
+The [page layout](assembly_guide.py) and [3D renderer](assembly_render.cjs) use the geometry embedded in `Visite.html`. From the repository root, use Node.js 18 or later and run these commands after updating the 3D model.
+
+```sh
+python -m pip install numpy pillow reportlab
+python docs/assembly_guide.py
+```

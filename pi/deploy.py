@@ -28,15 +28,16 @@ def check(archive, arch):
                 raise ValueError(f"Fichier manquant ou vide : {name}")
             return kit.extractfile(item).read(size)
 
-        for name in ("install.sh", "scanner-pi.service", "wwwroot/index.html", "wwwroot/scanner.bin"):
+        for name in ("install.sh", "scanner-pi.service", "calibrate.py", "metric.py",
+                     "wwwroot/index.html", "wwwroot/scanner.bin"):
             read(name, 1)
         env = read("scanner-pi.env", 65537)
         assignments = [line.strip() for line in env.splitlines()
                        if line.strip() and not line.lstrip().startswith(b"#")]
-        if (len(env) > 65536 or assignments.count(b"SCANNER_REAL=0") != 1
-                or any(not re.fullmatch(rb"SCANNER_(REAL=0|FULL_RES=[01]|REVERSE_(BRAS|PLATEAU)=[01])",
+        if (len(env) > 65536
+                or any(not re.fullmatch(rb"SCANNER_(FULL_RES=[01]|REVERSE_(BRAS|PLATEAU)=[01])",
                                         line) for line in assignments)):
-            raise ValueError("Le fichier de configuration doit démarrer en simulation.")
+            raise ValueError("Réglages inattendus dans le fichier de configuration du kit.")
         elf = read(f"bin/{arch}/scanner-pi", 20)
         bits, machine = {"armhf": (1, 40), "arm64": (2, 183)}[arch]
         if (len(elf) < 20 or elf[:6] != b"\x7fELF" + bytes([bits, 1])
@@ -51,18 +52,14 @@ def check(archive, arch):
 
 # L'ancienne configuration est conservée. Ne jamais arrêter une capture.
 INSTALL = r"""set -eu
-if [ -e /etc/scanner-pi.env ]; then
-    [ "$(grep -E '^[[:space:]]*SCANNER_REAL[[:space:]]*=' /etc/scanner-pi.env)" = 'SCANNER_REAL=0' ] || {
-        echo 'Remets SCANNER_REAL=0 dans /etc/scanner-pi.env avant la mise à jour.' >&2
-        exit 1
-    }
-fi
 if systemctl is-active --quiet scanner-pi.service; then
     python3 - <<'PY'
 import json, urllib.request
 s = json.load(urllib.request.urlopen('http://127.0.0.1:8787/api/status', timeout=5))
-if not s.get('simulation') or s.get('state') not in ('idle','completed','cancelled','error'):
-    raise SystemExit('Mise à jour refusée. Termine le scan et redémarre le service en simulation.')
+if json.load(urllib.request.urlopen('http://127.0.0.1:8787/api/calibration', timeout=5)).get('automatic'):
+    raise SystemExit('Mise à jour refusée. Mets la calibration en pause.')
+if s.get('state') not in ('idle','completed','cancelled','error'):
+    raise SystemExit('Mise à jour refusée. Attends la fin du scan.')
 PY
     systemctl stop scanner-pi.service
 fi
@@ -75,8 +72,8 @@ for _ in range(30):
     except OSError:
         time.sleep(1)
         continue
-    if s.get('simulation') and s.get('state') == 'idle':
-        print('Vela est prêt en simulation.')
+    if s.get('state') == 'idle' and 'cameraAvailable' in s and 'motorsAvailable' in s:
+        print('Vela est démarré.', s.get('hardwareMessage', ''))
         break
     raise SystemExit('État inattendu après installation. Vérifie le service.')
 else:

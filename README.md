@@ -11,7 +11,7 @@ Build a photogrammetry scanner with a Raspberry Pi Zero 2 W and a 3D printer. Th
 
 ![The Vela housing, camera and turntable](docs/gravure.png)
 
-**Digital prototype.** The mechanical design and software have been tested with CAD checks, simulated captures and synthetic targets. The physical build, brake holding torque, camera driver, full GPU reconstruction and real-world dimensional accuracy still need testing. Measure your hardware and print small fit samples before committing to the larger parts.
+**Digital prototype.** The mechanical design and software have been tested with CAD checks, camera fixtures and synthetic targets. The physical build, brake holding torque, camera driver, full GPU reconstruction and real-world dimensional accuracy still need testing. Measure your hardware and print small fit samples before committing to the larger parts.
 
 ## Get the latest release
 
@@ -27,11 +27,11 @@ Use the same [release](https://github.com/Hantse/vela/releases) for the node and
 ## Build and scan
 
 1. **Check the parts.** Open the [interactive model](https://hantse.github.io/vela/Visite.html) or download [Visite.html](Visite.html) for offline use. Inspect the [drive](docs/Transmission.png), [electronics](docs/Implantation.png), [exploded assembly](docs/demontage.png), [top](docs/plan.png), [front](docs/face.png) and [underside](docs/dessous.png). Purchased components use simplified envelopes. Check the fasteners, connectors and cable path against the actual parts.
-2. **Print and assemble.** Follow the [build sequence](docs/Montage.md), [turntable guide](docs/Plateau.md) and [camera arm guide](docs/Bras.md). The [Vela engraving](docs/Logo.md) is built into S01. An earlier unmarked Vela housing still fits.
-3. **Install the [Pi kit](docs/Raspberry-Pi.md).** The Rust API serves the Blazor WebAssembly scan app locally. Use SSH or private Tailscale access. Start in simulation. Check camera output, direction of travel and brake retention before enabling motion. Support the arm and set it level by hand before each scan.
+2. **Print and assemble.** Use the [illustrated assembly PDF](docs/vela-assembly.pdf) and follow the [build sequence](docs/Montage.md), [turntable guide](docs/Plateau.md) and [camera arm guide](docs/Bras.md). The [Vela engraving](docs/Logo.md) is built into S01. An earlier unmarked Vela housing still fits.
+3. **Install the [Pi kit](docs/Raspberry-Pi.md).** The Rust API serves the Blazor WebAssembly scan app locally. Use SSH or private Tailscale access. Open **Calibration** and follow the [automatic calibration guide](docs/Calibration.md). Check camera output, direction of travel and brake retention before enabling motion. Support the arm and set it level by hand before each scan.
 4. **Capture a series.** In the [French-language scan app](logiciel/LIRE-MOI.md), choose Low, Medium, High or Very High for 16, 24, 120 or 648 photos. The app estimates remaining time. Preview can build a rough silhouette model after the first rotation.
 5. **Reconstruct.** Connect the [PC node](docs/Noeud.md) with COLMAP and CUDA. Select **Reconstruire** in scan history, follow progress and download the PLY. For offline processing use the [standalone CLI](reconstruction/README.md).
-6. **For metric output**, complete [camera calibration](docs/Calibration.md) before the scan. Use the printed marker disc, check its actual size and request millimetres. The optional OpenCV worker runs on the PC. An unscaled mesh has arbitrary units.
+6. **For metric output**, complete [camera calibration](docs/Calibration.md) before the scan. Use the printed marker disc, check its actual size and request millimetres. The Pi estimates the camera profile. The PC uses the marker disc to scale the mesh. An unscaled mesh has arbitrary units.
 
 The public site serves build files and guides. The private scan app, photos and results stay on the Pi and the connected PC.
 

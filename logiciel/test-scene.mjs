@@ -26,14 +26,35 @@ for (const tilt of [0, 5, 15, 30, 45]) {
     marks(platter.localToWorld(new T.Vector3(0, 0, 105)), [105, 0, 0]);
     marks(lens.localToWorld(new T.Vector3(0, 0, 245)), [0, 40 + 245*Math.sin(phi), 245*Math.cos(phi)]);
 }
-globalThis.self = {};
+// Supply a decoded image in memory so the worker runs its normal segmentation path.
+globalThis.self = {location: new URL('http://localhost/')};
+const urls = Array.from({length: 8}, (_, i) => '/frame-' + i + '.jpg');
+const requests = [];
+globalThis.fetch = async url => {
+    requests.push(url.pathname);
+    return {ok: true, blob: async () => new Blob()};
+};
+globalThis.createImageBitmap = async () => ({width: 240, height: 320, close() {}});
+globalThis.OffscreenCanvas = class {
+    getContext() { return this; }
+    drawImage() {}
+    getImageData(x, y, width, height) {
+        const data = new Uint8ClampedArray(width * height * 4).fill(255);
+        for (let row = 75; row < 245; row++)
+            data.fill(0, 4 * (width * row + 60), 4 * (width * row + 180));
+        return {width, height, data};
+    }
+};
 await import('./ui/wwwroot/preview-worker.js');
 let result;
 self.postMessage = item => { if (item.type !== 'progress') result = item; };
-await self.onmessage({data:{id:'test', views:8, elevation:15, simulation:true}});
+await self.onmessage({data:{id:'test', elevation:15}});
+assert.equal(result.type, 'error');
+await self.onmessage({data:{id:'test', urls, elevation:15}});
 assert.equal(result.type, 'mesh', result.message);
+assert.deepEqual(requests, urls);
 assert.ok(result.positions.length > 0 && result.positions.every(Number.isFinite));
 rig.setShape(result.positions);
 rig.showWire(false);
 destroyTree(scene);
-console.log('Dimensions, rotations et aperçu simulé Low vérifiés.');
+console.log('Dimensions, rotations et aperçu Low vérifiés.');

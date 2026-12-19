@@ -23,6 +23,11 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install -r site/requirements.txt
+      - name: Render the assembly manual from the current 3D model
+        run: |
+          python -m pip install numpy pillow reportlab
+          python docs/assembly_guide.py
+          test -s docs/vela-assembly.pdf
       - run: |
           python site/build.py _site
           python site/test_docs.py _site
@@ -31,6 +36,7 @@ jobs:
           test -s _site/Visite.html
           test -s _site/Scanner.step
           test -s _site/vela-targets-a4.pdf
+          test -s _site/vela-assembly.pdf
           test -s _site/assets/targets.svg
           test -s _site/Vela.zip
           test "$(find _site/STL -name '*.stl' | wc -l)" -eq 13
