@@ -1,0 +1,73 @@
+VELA    Move the Pi Zero 2 W and Stepper Motor HAT onto the arm
+
+Print these parts at 100% in millimetres. Start with PETG.
+
+Copies   File                            Use
+   1     B01_Longeron.stl                Revised beam with early CSI exit
+   1     B03_Platine_Pi.stl              Electronics backplate
+   1     B04_Capot_Pi.stl                Electronics cover
+   4     RS10_Entretoise_Pi_x4.stl       6 mm Pi standoffs
+
+Seven pieces from four files. If you have four printed RS10 standoffs
+already, reuse them and print only the three B parts. The small-parts kit
+includes the same RS10 file. Keep B02, the camera, platter, gears and deck.
+Keep an older S01 and its M3 inserts if the protected wire bundle fits
+through its side slot without pinching. The Pi no longer mounts to S01.
+
+Print B03 with its countersunk side (+X) on the bed. Print B04 with the
+closed outer face (-X) on the bed. Keep vents and screw holes clear.
+
+Hardware for the enclosure
+
+   4     M2.5 x 16 screws, 90-degree countersunk heads up to 5 mm diameter
+   4     M2.5 locknuts
+   2     M3 x 12 screws for B03 to B01, head height up to 3 mm
+   4     M3 x 10 screws for B03 to B04, heads up to 6 mm wide, 2.2 mm high
+   1     300 mm CSI camera ribbon, 15-way Standard to 22-way Mini
+   1     Flexible sleeve and soft restraints for two motor leads and DC pair
+
+1. Shut down the Pi and disconnect all power. Secure the arm independently
+   before removing the camera or loosening the pivot. Label the motor
+   leads and check that they reach the new HAT position with slack.
+
+2. Try a 300 mm paper strip the width of the camera ribbon. From the
+   camera end, pass through B02 and the new B01 side window to the camera
+   end of the Pi. Allow room for insertion at both ends and broad bends.
+   If it fits, feed the narrow 22-way end the same way. Keep the 15-way
+   end at the camera. Join B01 and B02 without trapping the ribbon.
+   The entire ribbon stays on the moving arm.
+
+3. Before attaching B03, insert the four M2.5 screws from its beam side.
+   Heads must sit flush and threads must point outwards. Attach B03 to
+   B01 from outside with two M3 x 12 screws. Slide the four 6 mm standoffs
+   onto the projecting screws and fit the Pi with CSI towards the camera.
+   Fit the four locknuts gently. Check the contacts, latch the CSI ribbon
+   and seat the HAT on the 40-pin header. Check component clearance.
+
+4. Route both motor leads and the low-voltage DC pair from the rear jack
+   through the 16 x 22 mm opening in S01 to the 39 x 19 mm U-shaped slot
+   at the pivot end of B04. Protect the bundle and secure its sleeve on
+   the fixed base and at the two lacing holes near the B04 slot.
+   Leave a loose loop at the pivot, clear of gears, screws and ribbon.
+   Check polarity and winding pairs. Platter goes to M1, arm to M2.
+
+5. Check the HAT settings against the build guide before closing B04.
+   Run four M3 x 10 screws through the back of B03 into B04. Close the
+   enclosure before fitting the arm or E05 if tool access is limited.
+   Check actual plug sizes and bend radii. The cover must clear connectors
+   without pinching wires and all four screw heads must clear E05.
+
+6. With power off, support the arm and check the loop through 0 to 45
+   degrees. Use an independent restraint. Check the brake with the complete
+   enclosure, boards and wiring fitted and a dummy load matching the camera.
+   Mark the angle and watch for drift. At horizontal, every 100 g added
+   90 mm from the pivot adds about 0.088 N m of torque. Holding torque
+   is unverified. Stop if the arm sags, wiring pulls or the drive binds.
+   Recheck after fitting the real camera and after the first short moves.
+
+7. Check camera output before enabling motion. Run an empty test under
+   supervision. Monitor the HAT temperature inside the closed cover.
+
+Arm assembly and wiring
+https://github.com/Hantse/vela/blob/master/docs/Bras.md
+https://github.com/Hantse/vela/blob/master/docs/Montage.md

@@ -23,7 +23,7 @@ shutil.copytree(SITE / "assets", ASSETS, dirs_exist_ok=True)
 logos = [ROOT / "docs" / "logo" / name for name in ("vela-gravure.svg", "vela-symbole.svg")]
 for logo in logos:
     shutil.copyfile(logo, ASSETS / logo.name)
-for path in ("index.html", "style.css", "site.js", "scene.js", "docs.css", "docs.js"):
+for path in ("index.html", "style.css", "site.js", "scene.js", "wiring.js", "docs.css", "docs.js"):
     shutil.copyfile(SITE / path, OUT / path)
 for path in ("three.module.min.js", "three.core.min.js", "OrbitControls.js", "three-LICENSE.txt"):
     shutil.copyfile(VENDOR / path, ASSETS / path)
@@ -36,6 +36,18 @@ for path in (ROOT / "docs").glob("*.png"):
     shutil.copyfile(path, ASSETS / path.name)
 (OUT / "STL").mkdir(exist_ok=True)
 stls = sorted((ROOT / "STL").glob("*.stl"))
+extras = [p for p in stls if p.stem.startswith("R")]
+arm = [p for p in stls if p.stem.split("_")[0] in {"B01", "B03", "B04", "RS10"}]
+assert len(extras) == 8 and len(arm) == 4
+for name, kit in {
+    "Vela-bushings.zip": [*extras, ROOT / "docs/Print-upgrade.txt", ROOT / "docs/gear-bushings.png"],
+    "Vela-arm.zip": [*arm, ROOT / "docs/Arm-upgrade.txt", ROOT / "bras.py", ROOT / "boitier_pi.py"],
+}.items():
+    with zipfile.ZipFile(OUT / name, "w", zipfile.ZIP_DEFLATED) as archive:
+        for path in [*kit, ROOT / "paliers.py", ROOT / "LICENSE.md", ROOT / "LICENSES/CERN-OHL-S-2.0.txt"]:
+            archive.write(path, path.relative_to(ROOT))
+        archive.writestr("Sources.txt", "https://github.com/Hantse/vela\n")
+
 with zipfile.ZipFile(OUT / "Vela.zip", "w", zipfile.ZIP_DEFLATED) as archive:
     for source in stls:
         shutil.copyfile(source, OUT / "STL" / source.name)
@@ -45,7 +57,8 @@ with zipfile.ZipFile(OUT / "Vela.zip", "w", zipfile.ZIP_DEFLATED) as archive:
              ROOT / "docs/vela-check-cube-50mm.stl", ROOT / "Nomenclature.csv", ROOT / "LICENSE.md",
              *sorted((ROOT / "LICENSES").glob("*.txt")),
              *(ROOT / n for n in ("plateau.py", "bras.py", "socle.py", "Scanner.py", "marque.py",
-                       "elevation.py", "impression.py", "requirements.txt")),
+                       "elevation.py", "paliers.py", "controle_paliers.py", "impression.py",
+                       "docs/Print-upgrade.txt", "docs/Arm-upgrade.txt", "boitier_pi.py", "requirements.txt")),
              *sorted((ROOT / "docs").glob("*.md")), *sorted((ROOT / "docs").glob("*.png"))]
     for path in files:
         target = path.relative_to(ROOT)

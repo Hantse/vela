@@ -3,35 +3,36 @@ Control;1;Raspberry Pi Zero 2 W;65 × 30 mm;Soldered 2 × 20 male GPIO header
 Control;1;Original Waveshare Stepper Motor HAT SKU 15669;65 × 56 mm with two DRV8825 drivers;Recheck pinout and clearances before considering revision B
 Control;1;microSD card;Existing Raspberry Pi OS installation;Size storage for the number of photo sets
 Control;2;Pull-up resistor;2.2 kΩ;Connect both nENBL signals to 3.3 V through resistors if missing on the board
-Control;4;M2.5 insulating spacer;6 mm high Ø5;Pi to housing floor
-Control;4;M2.5 × 7 screw;Low profile;Insert from below and check 3 mm engagement
-Control;4;M2.5 × 4 screw;Low profile;Insert from above and check 2.4 mm engagement
-Control;4;Adhesive anti-slip foot;At least 4 mm high;Must clear bottom screw heads
+Control;4;Printed Pi spacer;RS10 Ø5.5 bore 2.9 height 6 mm;Four copies between B03 and Pi on the moving arm
+Control;4;M2.5 × 16 screw;90° countersunk head up to Ø5 mm;Fit to B03 from the beam side. Check heads sit flush
+Control;4;M2.5 locknut;Fit above the Pi;Check component clearance before seating the HAT
+Control;2;M3 × 12 screw;Head height up to 3 mm;B03 to B01. Direct into the two Ø2.6 pilot holes
+Control;4;M3 × 10 screw;Low head Ø6 mm max and height up to 2.2 mm;B03 to B04. Fit from the beam side before installing the arm
+Control;4;Printed foot;RS14 Ø14 × 5 mm TPU;Thin double-sided tape on the flat face under S01
 Power;1;Regulated external DC supply;Nominal 12 V per HAT manual;Size current and protection after checking board and motors
-Power;1;Panel jack and cable to HAT;Ø12.6 mm cutout in 3 mm wall;Check polarity fuse and connectors
+Power;1;Panel jack and cable to HAT;Ø12.6 mm cutout in 3 mm wall;DC pair from the fixed rear jack to the moving HAT. Check polarity fuse and connectors
 Drive;2;Short bipolar stepper;NEMA 17 42.3 × 42.3 × 23 mm 1.8° 4 wires;Proposed WOOWAIR 1.3 A 15.5 N·cm. Verify Ø5 shaft protruding 20 to 22 mm
-Drive;2;4-wire motor lead;Check pinout on receipt;Use supplied cables if compatible
+Drive;2;4-wire motor lead;Check pinout on receipt;Route both leads to the moving HAT with a protected service loop at the pivot
 Drive;2;M3 × 5 grub screw and M3 nut;One set per pinion;P02 and E02
-Turntable;2;608ZZ bearing;8 × 22 × 7 mm;P03
-Turntable;1;M8 × 45 screw with 90° countersunk head and locknut;Head Ø18 max and smooth shank through bearings;P01 and P04
+Turntable;2;Printed M8 plain bushing;R02 Ø22 bore 8.2 height 7 mm;Two copies in P03. Smooth journal and free rotation without preload
+Turntable;1;M8 × 45 screw with 90° countersunk head and locknut;Head Ø18 max. Smooth shank through both bushings;P01 and P04
 Turntable;4;M3 × 14 screw with 90° countersunk head;Turntable motor;Check thread engagement
-Turntable;4;M3 heat-set insert;Ø4.1 mm pilot hole 7 mm deep;Match your inserts
-Turntable;4;M3 × 10 screw;Head Ø6 max;Fasten P03 to S01 via service port
+Turntable;4;M3 × 10 screw;Head Ø6 max;Direct into Ø2.6 × 7 pilots through service port. Keep inserts in older S01
 Elevation;2;M4 × 25 socket head screw and locknut;Head Ø7 × 4 mm high;Upper E01 to S01
 Elevation;2;M4 × 55 socket head screw and locknut;Head Ø7 × 4 mm high;Lower E05 and E01 to S01
 Elevation;4;M3 × 10 socket head screw;Head Ø5.5 × 3 mm high;Arm motor. Check 4.7 mm engagement
-Elevation;2;685ZZ bearing;5 × 11 × 5 mm;E03
-Elevation;1;M5 × 50 screw or threaded axle with thin washer and locknut;Verify smooth Ø5 bearing seat;Washer bears on inner race only
-Elevation;1;Metal spacer;Ø7 bore 5.1 length 8 mm;RE04 between bearings
-Elevation;1;Metal spacer;Ø7 bore 5.1 length 2 mm;RE05 between gear and flange
+Elevation;2;Printed M5 plain bushing;RE02 Ø11 bore 5.2 height 5 mm;One per face of E03. Smooth journal and free rotation without preload
+Elevation;1;M5 × 50 screw with thin washer and locknut;Smooth Ø5 journal across both bushings;Leave 0.1–0.2 mm end play. Check clearance under E05
+Elevation;1;Printed center spacer;RE04 Ø7.5 bore 5.3 length 8 mm;Between the two M5 bushings in E03
+Elevation;1;Printed thrust spacer;RE05 Ø9 bore 5.3 length 2 mm;Between E03 and E01
 Elevation;1;M8 × 55 screw with locknut and two wide washers;Smooth pivot seat;Adjust brake before testing
-Elevation;1;Friction washer;Ø26 bore 8.5 thickness 3 mm;RE06 verify holding force under load
-Elevation;1;Smooth metal sleeve;Ø6 bore 4.2 length 12.5 mm;RE07 stop in slot
+Elevation;1;Printed friction washer;RE06 Ø26 bore 8.5 thickness 3 mm firm TPU;Check brake slip and creep under load. Provide independent restraint
+Elevation;1;Printed stop sleeve;RE07 Ø6 bore 4.2 length 12.5 mm;M4 slot guide. Do not drive into the stop
 Elevation;1;M4 × 35 screw and locknut;Head Ø8 max;Through RE07
 Arm;2;M4 × 30 low head screw with locknut and washers;ISO 7380 head max 2.2 mm high;Head toward flange and nut on outside
 Arm;2;M3 × 16 screw with 2 locknuts and 4 washers total;Join B01 to B02;Keep cable channel clear
 Camera;1;Arducam IMX519 16 MP in ABS housing;B0371 envelope;Check camera screw and orientation
 Camera;1;1/4-20 UNC camera screw;8 mm under head;Target protrusion 3 mm
-Camera;1;Pi Zero CSI ribbon 22 to 15 contacts;Measure full path with tape on prototype. Estimated 600 mm;Check contact orientation slack loop and signal stability
-Wiring;1;Set of soft guides and adhesive cable clips;Match ribbon and wire path;Route clear of gears
-Printing;1;Filament and fit samples;13 STL files. PETG proposed;Check supports and shrinkage in slicer
+Camera;1;Pi Zero CSI ribbon 22 to 15 contacts;300 mm Standard to Mini camera cable on the arm. Check fit with a test strip;Check contact orientation slack loop and signal stability
+Wiring;1;Flexible sleeve and strain relief clips;Two motor leads and DC pair;Secure both ends of pivot loop. Keep away from gears and CSI
+Printing;1;Filament and fit samples;23 STL files for 31 printed parts. PETG and firm TPU;Test bores and outside diameters before printing all copies

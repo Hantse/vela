@@ -50,7 +50,7 @@ h1{font-size:21px}.row{margin-top:11px;font-size:13px}footer{left:10px;bottom:6p
 <nav aria-label="Mechanical views">
 <button aria-pressed="true"><b>01</b>Assembly</button>
 <button aria-pressed="false"><b>02</b>Gears</button>
-<button aria-pressed="false"><b>03</b>Under the deck</button>
+<button aria-pressed="false"><b>03</b>Electronics</button>
 </nav></header>
 <main>
 <div id="stage">
@@ -69,19 +69,20 @@ h1{font-size:21px}.row{margin-top:11px;font-size:13px}footer{left:10px;bottom:6p
 <div><label class="row" for="disc">Turntable <output id="discVal"></output></label>
 <input type="range" min="0" max="360" value="0" id="disc"><div class="scale"><span>0°</span><span>360°</span></div></div>
 </div></section>
-<section class="foot"><small>Selected part</small><div id="part"></div><p id="detail"></p></section>
+<section class="foot" aria-live="polite"><small>Selected part</small><div id="part"></div><p id="detail"></p></section>
 </aside>
 </main>
 <script type="importmap">@@MODULES@@</script>
 <script type="module">
 import * as T from 'three';
 import {OrbitControls} from 'orbit';
+@@WIRING@@
 const $=q=>document.querySelector(q), canvas=$('canvas'), stage=$('#stage');
 const [pivot,middle,low,motor]=@@AXES@@;
 const views=[
-  ['Complete scanner','Assembly view','Rotate the model to follow the arm. The camera points to a spot 40 mm above the centre of the turntable.',[-1.34,.73,1.08]],
-  ['Transmission · 18:1','Gear train','The arm pinion drives a compound gear and a sector gear. The turntable is hidden to show its drive pinion and 6-to-1 reduction.',[-1.6,.48,.65]],
-  ['Layout','Under the deck','The Waveshare HAT sits on the Pi Zero 2 W between the motors. Purchased parts use simplified clearance models.',[-.33,-.74,2]]
+  ['Complete scanner','Assembly view','Print 31 pieces from 23 STL files. Click a part to find its file and quantity. The dark sleeve shows a possible route for the two motor leads and DC pair.',[-1.34,.73,1.08]],
+  ['Transmission · 18:1','Gear train','Two printed M5 bushings guide the compound gear with the RE04 spacer between them. The turntable uses two printed M8 bushings and a 6:1 reduction.',[-1.6,.48,.65]],
+  ['Cover removed','Arm electronics','The Pi and Waveshare HAT ride on B03, outside the arm. The gold camera ribbon stays on the arm. Only the two motor leads and the DC pair from the rear jack flex at the pivot.',[-1,.85,.58]]
 ];
 let view=0, selected=null;
 function setup(){
@@ -100,6 +101,8 @@ Object.assign(key.shadow.camera,{left:-340,right:340,top:340,bottom:-340,near:1,
 key.shadow.normalBias=.25;key.shadow.bias=-.0002;scene.add(key);
 const fill=new T.DirectionalLight(0xe4f0ff,1.5);fill.position.set(-100,380,270);scene.add(fill);
 const objects=[], V=T.Vector3;
+const piStack=['RS01','RS02','RS03','RS04','RS10','RS11','RS12','RS13'];
+const arm=['B01','B02','B03','B04','RB01','E04',...piStack];
 const bytes=s=>Uint8Array.from(atob(s),x=>x.charCodeAt(0)).buffer;
 for(const {name,color,xyz,indices} of @@SHAPES@@){
   const id=name.split('_')[0], g=new T.BufferGeometry();
@@ -111,8 +114,8 @@ for(const {name,color,xyz,indices} of @@SHAPES@@){
   const m=new T.Mesh(g,mat);m.name=name;m.userData.id=id;
   m.castShadow=id!=='RS04';m.receiveShadow=true;
   let axis='x',mult=0;
-  if(['B01','B02','RB01','E04'].includes(id)){m.position.z=pivot;mult=-1;}
-  if(id==='E03'){m.position.z=middle;mult=6;}
+  if(arm.includes(id)){m.position.z=pivot;mult=-1;}
+  if(['E03','RE02','RE03'].includes(id)){m.position.z=middle;mult=6;}
   if(id==='E02'){m.position.z=low;mult=-18;}
   if(['P01','P05','R04','R05','P04'].includes(id)){axis='z';mult=1;}
   if(id==='P02'){axis='z';m.position.x=motor;mult=-6;}
@@ -123,6 +126,7 @@ for(const {name,color,xyz,indices} of @@SHAPES@@){
 const floor=new T.Mesh(new T.PlaneGeometry(2000,2000),new T.ShadowMaterial({opacity:.16}));
 floor.position.z=Math.min(...objects.map(m=>new T.Box3().setFromObject(m).min.z))-.25;
 floor.receiveShadow=true;scene.add(floor);
+const cables=wiring(T,scene,pivot);
 const visible=()=>objects.filter(m=>m.visible);
 let frame=0, automatic=true;
 orbit.addEventListener('start',()=>{automatic=false;});
@@ -132,6 +136,7 @@ function draw(){
 orbit.addEventListener('change',draw);
 function pose(){
   const arm=+$('#arm').value, disc=+$('#disc').value;
+  cables(view,arm);
   $('#armVal').textContent=arm+'°';$('#discVal').textContent=disc+'°';
   for(const m of objects){
     const {axis,mult}=m.userData;
@@ -161,34 +166,50 @@ function fit(){
   Object.assign(camera,{left:-r*w/h,right:r*w/h,top:r,bottom:-r,zoom:1});
   camera.updateProjectionMatrix();orbit.update();draw();
 }
+// Distinct model instances can share one print file.
+const aliases={R03:'R02',RE03:'RE02',RS11:'RS10',RS12:'RS10',RS13:'RS10',RS15:'RS14',RS16:'RS14',RS17:'RS14'};
+const printId=id=>aliases[id]||id;
+const printed={
+  S01:'Housing',RS14:'TPU foot',
+  P01:'Turntable',P02:'Drive pinion',P03:'Deck',P04:'Thrust collar',P05:'Service plug',R02:'M8 bushing',
+  E01:'Motor flange',E02:'Arm pinion',E03:'Compound gear',E04:'Sector gear',E05:'Cover',
+  RE02:'M5 bushing',RE04:'8 mm spacer',RE05:'2 mm shim',RE06:'TPU brake washer',RE07:'Stop sleeve',
+  B01:'Arm beam',B02:'Camera elbow',B03:'Pi mounting plate',B04:'Vented Pi cover',RS10:'Pi spacer'
+};
+const hardware={
+  RS01:'Pi Zero 2 W',RS02:'GPIO header',RS03:'Waveshare HAT',RS04:'Component clearance',
+  R01:'Turntable motor',R04:'M8 axle',R05:'M8 nut',RE01:'Arm motor',RB01:'Arducam B0371'
+};
 function select(m){
   if(selected)selected.material.emissive.set(0);
   selected=m;
   if(m)m.material.emissive.set(0x7d3511);
-  $('#part').textContent=m?m.userData.id+' · '+({
-    S01:'Housing',RS01:'Pi Zero 2 W',RS02:'GPIO header',RS03:'Waveshare HAT',RS04:'Component clearance',
-    P01:'Turntable',P02:'Drive pinion',P03:'Deck',P04:'Bearing collar',P05:'Service plug',
-    R01:'Turntable motor',R02:'Upper 608',R03:'Lower 608',R04:'M8 axle',R05:'M8 nut',
-    E01:'Motor flange',E02:'Arm pinion',E03:'Compound gear',E04:'Sector gear',E05:'Cover',
-    RE01:'Arm motor',RE02:'Outer 685ZZ',RE03:'Inner 685ZZ',RE04:'8 mm spacer',RE05:'2 mm shim',
-    RE06:'Brake',RE07:'End stop',B01:'Beam',B02:'Camera elbow',RB01:'Arducam B0371'
-  }[m.userData.id]||'Pi spacer'):'Explore the parts';
-  $('#detail').textContent=m?(m.userData.id.startsWith('R')?'Purchased component envelope.':'Printed part · See the matching STL identifier.'):'Click any part to see its identifier.';
+  const id=m?.userData.id, file=printId(id);
+  $('#part').textContent=m?id+' · '+(printed[file]||hardware[id]||id):'Explore the parts';
+  let detail='Click any part to see its identifier.';
+  if(m && printed[file]){
+    const qty=objects.filter(o=>printId(o.userData.id)===file).length;
+    detail='STL '+file+' · Print '+qty+(qty===1?' copy.':' copies in total.');
+  }else if(m){
+    detail=id==='RS04'?'Space reserved for electronics.':'Purchased component envelope.';
+  }
+  $('#detail').textContent=detail;
   draw();
 }
 const tabs=[...document.querySelectorAll('nav button')];
 function mode(index){
   view=index;automatic=true;select(null);
+  cables(view,+$('#arm').value);
   tabs.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===index)));
   for(const m of objects){
     const k=m.userData.id;
-    m.visible=index===0 || (index===1?!['P01','P05','E05','E06','E07'].includes(k)
-      :k.startsWith('RS')||['S01','R01','E01','RE01'].includes(k));
+    m.visible=index===0 || (index===1?!['P01','P05','E05','B03','B04',...piStack].includes(k)
+      :['B01','B03',...piStack].includes(k) && k!=='RS04');
   }
   const [badge,title,description]=views[index];
   $('#subtitle').textContent=badge;$('h1').textContent=title;$('#description').textContent=description;
   $('#badge').textContent=visible().length+' parts · 3D';
-  $('.sliders').parentElement.hidden=index===2;
+  $('#disc').parentElement.hidden=index===2;
   fit();
 }
 tabs.forEach((b,i)=>b.onclick=()=>mode(i));

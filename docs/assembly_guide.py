@@ -38,6 +38,19 @@ MONO = "Courier-Bold"
 STLS = sorted((ROOT / "STL").glob("*.stl"))
 MESH = {}
 COLOR = {}
+# One row per STL. The other IDs are identical copies placed in the assembly.
+PRINTS = [
+    ("S01", "Housing"), ("E01", "Side plate"), ("E02", "Arm pinion"),
+    ("E03", "Compound gear"), ("E04", "Sector"), ("E05", "Gear cover"),
+    ("B01", "Arm beam"), ("B02", "Elbow"), ("B03", "Pi backplate"),
+    ("B04", "Vented Pi cover"), ("P01", "Platter"),
+    ("P02", "Platter pinion"), ("P03", "Deck"), ("P04", "Thrust spacer"),
+    ("P05", "Access plug"), ("R02 R03", "Deck bushings"), ("RE02 RE03", "Gear bushings"),
+    ("RE04", "8 mm spacer"), ("RE05", "2 mm shim"), ("RE06", "Brake · firm TPU"),
+    ("RE07", "Slot guide"), ("RS10 RS11 RS12 RS13", "Pi spacers"), ("RS14 RS15 RS16 RS17", "Feet · TPU"),
+]
+PRINTED = {key for keys, _ in PRINTS for key in keys.split()}
+QUANTITIES = {keys.split()[0]: len(keys.split()) for keys, _ in PRINTS}
 
 
 def load():
@@ -48,8 +61,12 @@ def load():
         name = part["name"].split("_")[0]
         MESH[name] = np.frombuffer(base64.b64decode(part["xyz"]), "<f4").reshape(-1, 3)
         COLOR[name] = part["color"]
-    assert {file.stem.split("_")[0] for file in STLS} == {k for k in MESH if k[0] != "R"}
-    assert len(STLS) == 13 and len(MESH) == 34
+    quantities = {}
+    for file in STLS:
+        suffix = re.search(r"_x(\d+)$", file.stem)
+        quantities[file.stem.split("_")[0]] = int(suffix[1]) if suffix else 1
+    assert quantities == QUANTITIES and len(STLS) == 23
+    assert PRINTED <= MESH.keys() and len(PRINTED) == 31 and len(MESH) == 40
 
 
 def rgb(color):
@@ -188,7 +205,7 @@ def screw(base, direction, diameter, length, countersunk=False, head=None):
 
 
 def diagram(keys, new="", camera=ISO, shift=None, center=None, span=None,
-            hardware=(), arrows=(), marks=(), cable=(), cover=False):
+            hardware=(), arrows=(), marks=(), cable=(), cover=False, context=()):
     return locals()
 
 
@@ -199,12 +216,13 @@ def render(view, box, bg=PANEL, factor=3):
     for key in view["keys"].split():
         offset = (view["shift"] or {}).get(key, (0, 0, 0))
         color = COLOR[key] if view["cover"] else (
-            ORANGE if key in view["new"].split() else STEEL if key.startswith("R") else GREY)
+            ORANGE if key in view["new"].split() else GREY if key in PRINTED else STEEL)
         rows.append((key, list(offset), rgb(color)))
         shapes.append(MESH[key]+offset)
-    for mesh in view["hardware"]:
-        rows.append((mesh, [0, 0, 0], rgb(ORANGE)))
-        shapes.append(np.array(mesh[0]).reshape(-1, 3))
+    for layer, color in (("hardware", ORANGE), ("context", GREY)):
+        for mesh in view[layer]:
+            rows.append((mesh, [0, 0, 0], rgb(color)))
+            shapes.append(np.array(mesh[0]).reshape(-1, 3))
     if view["center"] is None:
         coords = np.vstack(shapes) @ basis[:2].T
         origin = (coords.max(0)+coords.min(0))/2
@@ -274,31 +292,37 @@ def cover():
 def inventory():
     page("Before you begin", "Print checklist")
     text(33, 105, "Print checklist", 31, BOLD)
-    link(W-33, 103, SITE+"#pieces", "Get the 13 STL files", align=2)
-    para(33, 134, 520, "Print one of each at 100% in the supplied orientation. Try PETG, four walls and 0.16 or 0.20 mm layers. Inspect bridges, channels and cross holes in your slicer.", 11.6, 15)
-    for i, label in enumerate(["Housing", "Side plate", "Arm pinion", "Compound gear", "Sector", "Gear cover",
-                                "Arm beam", "Elbow", "Platter", "Pinion", "Deck", "Thrust spacer", "Access plug"]):
-        key = "S01 E01 E02 E03 E04 E05 B01 B02 P01 P02 P03 P04 P05".split()[i]
-        x, y = 33+i % 3*179, 173+i//3*101
-        camera = (-1, -.65, .5) if key.startswith("E") else (1, -.6, 1)
+    link(W-33, 103, SITE+"#pieces", "Get the 23 STL files", align=2)
+    para(33, 131, 524, "Print 31 pieces at 100% in the supplied orientation. Use firm TPU where marked and try PETG elsewhere. Start with four walls and 0.16 or 0.20 mm layers. Inspect bridges, bores and channels in your slicer.", 11, 14)
+    for i, (keys, label) in enumerate(PRINTS):
+        key = keys.split()[0]
+        qty = len(keys.split())
+        x, y = 33+i % 3*179, 161+i//3*66
+        camera = (-1, -.65, .5) if key.startswith(("E", "RE")) or key in ("B03", "B04", "RS10") else (1, -.6, 1)
         if key == "B02":
             camera = (-.29, -1, 1.2)
         if key == "P01":
             camera = (1, -.6, -1.3)
-        render(diagram(key, key, camera), (x, y, 170, 68), LIGHT, 2)
-        text(x, y+84, key, 10.5, MONO, HOT)
-        text(x+28, y+84, label, 11, BOLD)
-    rect(212, 577, 349, 92, PANEL)
-    text(226, 600, "HOW TO READ THE STEPS", 10, MONO)
-    rect(226, 616, 14, 14, ORANGE)
-    text(248, 627, "Add or adjust now", 10.5, BOLD)
-    rect(385, 616, 14, 14, STEEL)
-    text(407, 627, "Already fitted", 10.5, BOLD)
-    text(226, 653, "Dashed arrows trace the ribbon through hidden channels.", 10.5)
-    text(33, 699, "Gather the hardware", 17, BOLD)
-    para(33, 719, 524, "Check the bill of materials. Small hardware is schematic and some items are omitted for clarity. Electronics are clearance models. Labels on your actual boards take priority.", 11, 14)
-    link(33, 764, SITE+"#components", "Components and quantities")
-    link(W-33, 764, SITE+"Nomenclature.csv", "Download bill of materials (CSV)", align=2)
+        rect(x, y, 170, 44, LIGHT)
+        render(diagram(key, key, camera), (x+24, y, 146, 44), LIGHT, 2)
+        rect(x, y, 25, 16, HOT if qty > 1 else INK)
+        text(x+12.5, y+11.5, f"{qty}×", 10, BOLD, WHITE, 1)
+        text(x, y+57, key, 10.5, MONO, HOT)
+        text(x+32, y+57, label, 10.5, BOLD, limit=138)
+    rect(391, 623, 170, 57, PANEL)
+    text(401, 639, "31 PRINTS", 10, MONO)
+    text(401, 655, "26 rigid parts", 10.5, BOLD)
+    text(401, 670, "5 TPU parts · RE06 and feet", 10.5, BOLD)
+    rect(33, 698, 12, 12, ORANGE)
+    text(51, 708, "Add or adjust now", 10.5, BOLD)
+    rect(169, 698, 12, 12, STEEL)
+    text(187, 708, "Already fitted", 10.5, BOLD)
+    text(287, 708, "Dashed arrows show cable routes.", 10.5)
+    para(33, 728, 524, "Each code identifies the STL to print. Copies have separate IDs in the assembly. Check the hardware list on the last page. Fasteners and electronics are schematic. Follow the labels on your boards.", 10.5, 13)
+    link(33, 764, SITE+"#components", "Components")
+    link(144, 764, SITE+"Vela-arm.zip", "Arm upgrade (ZIP)")
+    link(281, 764, SITE+"Vela-bushings.zip", "Bushings (ZIP)")
+    link(W-33, 764, SITE+"Nomenclature.csv", "Bill of materials (CSV)", align=2)
     c.showPage()
 
 
@@ -351,26 +375,25 @@ def manual():
     d, close = diagram, group_view
     group = "Base and drive"
     step(group, "Test the two gears",
-         "1 × E02/20-tooth pinion|1 × E03/60 + 20 teeth|2 × NEMA 17/Check both motors|1 × 685ZZ/Bearing sample",
+         "1 × E02/20-tooth pinion|1 × E03/60 + 20 teeth|2 × NEMA 17/Check both motors|RE02 + R02/Test bushings",
          d("E02 E03", "E02 E03", (-1, -.62, .32),
            marks=[((-119, 0, -70.4), -48, -5), ((-119, 0, -60), 62, -6), ((-129, 0, -30.2), -48, -28)]),
          ["Measure both shafts|Check Ø5 shafts projecting 20–22 mm, Ø22 × 2 bosses, 31 × 31 hole spacing and 42.3 × 42.3 × 23 bodies. Check connector clearance.",
           "Try a dry mesh|Print E02 and E03 first. Test on parallel axes 40.2 mm apart. Turn slowly. Clear any flared edges and adjust print flow if the teeth bind.",
-          "Test bearing and insert fits|Check the 685ZZ seats in E03. Test a 608ZZ and a heat-set insert on scrap before printing the deck or base."],
+          "Check the fit on scrap|Print the bushings with vertical bores. Try RE02 in a Ø11.1 seat and R02 in a Ø22.1 seat. Both should push in snugly by hand."],
          close("RE01", "RE01", (-.6, -1, .6), (-100, 0, -70), 72),
-         "Motor envelope", "Check thread depths on both motors. Test each shaft and M3 nut pocket before fitting the gears.")
+         "Motor envelope", "Check thread depths and M3 nut pockets. If a bushing binds or slips, correct the bore or outer contour in the slicer and reprint it.")
     v = 95/math.sqrt(2)
-    bosses = [(x, y) for x in (-v, v) for y in (-v, v)]
+    feet = "RS14 RS15 RS16 RS17"
     step(group, "Prepare the housing",
-         "1 × S01/Housing|4 × M3/Heat-set inserts|4 × feet/At least 4 mm high",
-         d("S01", camera=(-.45, -1, 1.65),
-           hardware=[ring((x,y,-6), Z, 6, 2.45, 1.5) for x,y in bosses],
-           arrows=[((x,y,-11), (x,y,-24)) for x,y in bosses]),
-         ["Match the inserts|Measure the insert body and length. S01 has four Ø4.1 pilot holes, 7 mm deep, in the tall posts around the rim.",
-          "Seat all four inserts|Support the housing and set each insert square to its post. Follow the insert maker’s method. Let the plastic cool before checking the fit.",
-          "Attach the feet underneath|Place four feet on flat, solid areas. Keep the Pi mounting holes clear. Allow space for screw heads under the housing."],
-         d("S01", camera=(.4, -1, -1.7), hardware=[ring((x,y,-103), Z, 5, 7.5) for x in (-55,55) for y in (-55,55)]),
-         "Suggested foot layout", "Keep each insert flush. The deck must rest on all four posts without rocking.")
+         "1 × S01/Housing|4 × RS14/TPU feet, Ø14 × 5|Thin tape/Double-sided",
+         d("S01 "+feet, feet, (.4,-1,-1.7), shift={k:(0,0,-29) for k in feet.split()},
+           arrows=[((x,y,-127), (x,y,-101)) for x in (-66,66) for y in (-58,58)]),
+         ["Check the four posts|The tall posts have Ø2.6 pilots, 7 mm deep. Test an M3 × 10 by hand through the deck or matching scrap. Stop if a post cracks.",
+          "Mark the underside|Measure from the center. Mark all four combinations of 66 mm left or right and 58 mm forward or back. Clear the screw holes.",
+          "Stick down four feet|Tape the broad face of each foot to the base. Face the chamfers toward the table. Check the base stands level on all four feet."],
+         close("S01", "", (.4,-1,1.9), (v,-v,-24), 43),
+         "M3 pilot at top of post", "For an earlier S01 with Ø4.1 holes, keep the four matching M3 inserts flush. The new Ø2.6 pilots take screws directly.")
     motor = "E01 RE01"
     arm_bolts = sum([fix(-131, y, z, -DX, 3, 10) for y in (-15.5, 15.5) for z in (-85.9,-54.9)], [])
     step(group, "Fit the arm motor",
@@ -382,7 +405,7 @@ def manual():
           "Tighten diagonally|Insert four M3 screws from outside. Verify about 4.7 mm thread engagement. Shorten the screws if they would bottom out."],
          close(motor, "RE01", (-1,-.38,.22), (-109,0,-70.4), 80),
          "Shaft faces out", "Socket heads must sit flush or lower. Check that the lead can reach the driver without crossing the shaft.")
-    base = "S01 "+motor
+    base = "S01 "+feet+" "+motor
     step(group, "Attach the side plate",
          "1 × S01/Housing|1 × E01/Motor fitted|2 × M4 × 25/Upper screws|2 × M4/Locknuts",
          d(base, motor, (-.55,-1,.63), shift={k:(-59,0,0) for k in motor.split()},
@@ -395,31 +418,58 @@ def manual():
          "Upper screws only", "Recheck the motor lead. Both lower counterbores must remain accessible.")
 
 
-    group = "Control electronics"
+    group = "Arm and control electronics"
+    beam = "B01 B02"
+    route = [(-29,-254.9,40),(-115,-254.9,40)]
+    route.extend([(-115-22*math.sin(a),-232.9-22*math.cos(a),40) for a in np.linspace(.15, math.pi/2, 10)])
+    route += [(-137,-179,40),(-138,-171,40),(-142,-162,40),(-151,-151,40),
+              (-154,-144,40),(-155,-136,40),(-155,-122.5,40)]
+    step(group, "Thread and join the arm",
+         "B01 + B02/Beam and elbow|1 × CSI ribbon/15 to 22 contacts|2 × M3 × 16/Flange screws|4 × M3 washers/+ 2 M3 locknuts",
+         d(beam, beam, (-1,-.17,1.8), cable=route),
+         ["Try a paper strip first|Clear the 9.5 × 21 channel. Test a ribbon-width strip from the camera through B02 and B01 to the Pi. Check contact orientation.",
+          "Feed the narrow end|Start at the camera. Follow the 22 mm bend in B02. Exit the outer window of B01, 133–180 mm from the pivot. Avoid folds.",
+          "Join the flanges|Clear the joint. Fit two M3 × 16 screws with one washer on each side and a locknut per screw. Tighten evenly."],
+         close(beam, "", (1,.56,.64), (-137,-200,40), 71,
+               hardware=sum([fix(x,-194,40,DY,3,16) for x in (-149,-125)], [])),
+         "24 mm hole spacing", "Start with a 300 mm ribbon. Verify reach on the actual parts. The entire ribbon stays on the arm. Keep it clear of the flange screws.")
+    holes = [(y,z) for y in (-119,-61) for z in (28.5,51.5)]
+
+    def pi_screws(x):
+        # The nominal 16 mm length includes the flush 90° head on the beam side.
+        return sum([screw((x-1.25,y,z), DX, 2.5, 14.75, True, 1.25) for y,z in holes], [])
+
+    plate = "B01 B03"
+    step(group, "Attach the Pi backplate",
+         "1 × B03/Flat backplate|4 × M2.5 × 16/90°, Ø5 head max|2 × M3 × 12/Head height 3 mm max",
+         close(plate, "B03", (-.53,-1,.54), (-166,-90,24), 199,
+               shift={"B03":(-38,0,0)},
+               hardware=pi_screws(-182)+sum([fix(-208,y,40,-DX,3,12) for y in (-69,-105)], []),
+               arrows=[((-180,y,40),(-145,y,40)) for y in (-69,-105)]),
+         ["Insert the four Pi screws first|From the beam side of B03, insert the M2.5 screws into the countersinks. Check all four heads sit flush. Threads point out.",
+          "Place B03 outside B01|Keep the cable window toward the camera. The long lower part hangs below the beam. Hold the ribbon clear of the mating faces.",
+          "Fasten from outside|Start two M3 × 12 screws through B03 into the Ø2.6 pilots in B01. Snug them by hand. Keep heads clear of the Pi."],
+         close("B03", "", (.92,.72,.28), (-144,-119,51.5), 48,
+               hardware=screw((-136,-119,51.5),DX,2.5,14.75,True,1.25),
+               arrows=[((-130,-113,51.5),(-141,-113,51.5))]),
+         "Countersinks face B01", "Print B03 with its countersinks on the bed. Use the updated B01 with two mounting pilots and a new ribbon window. B02 is unchanged.")
     pillars = "RS10 RS11 RS12 RS13"
     pi = "RS01 RS02 "+pillars
-    pins = "RS03"
-    stack = pi+" "+pins
-    step(group, "Seat the Raspberry Pi",
-         "1 × Pi Zero 2 W/2 × 20 header + SD|4 × M2.5/6 mm spacers|4 × M2.5 × 7/From below|4 × M2.5 × 4/From above",
-         d(pi, "RS01 RS02", (.2,-1,.58), shift={"RS01":(0,0,14),"RS02":(0,0,14)},
-           hardware=sum([fix(x,y,z,Z,2.5,4) if z>-75 else fix(x,y,z,-DZ,2.5,7)
-                         for x in (-29,29) for y in (-24.5,-1.5) for z in (-65,-107)], []),
-           arrows=[((x,-24.5,-76),(x,-24.5,-89)) for x in (-29,29)]),
-         ["Prepare the Pi|Leave power disconnected. Install the microSD and check the soldered 40-pin header. Identify the camera connector at the short edge.",
-          "Secure the spacers|Fit four 6 mm insulating spacers inside S01. Feed the 7 mm screws through the floor from below. Check 3 mm engagement.",
-          "Point CSI toward the arm motor|Fit the Pi to the spacers using four 4 mm screws. Check 2.4 mm engagement and leave the camera socket accessible."],
-         close(base+" "+pi, "RS01", TOP, (0,-11,-95), 255),
-         "Floor position", "The housing floor lies between each lower screw head and spacer. The exploded view omits it for clarity.")
-    step(group, "Fit the dual driver",
-         "1 × HAT 15669/Original Waveshare|2 × 2.2 kOhm/Check nENBL pull-ups|1 × jack/Rear DC input",
-         d(stack, pins, (.55,-1,.52), shift={"RS03":(0,0,28)},
-           arrows=[((x,-24.5,-50),(x,-24.5,-76)) for x in (-21,21)]),
-         ["Check the board revision|Use the original HAT with two DRV8825 drivers. If the board differs, check the pin map and every clearance before continuing.",
-          "Check the enable lines|Follow the wiring checks on the next page. Prepare both nENBL pull-ups before covering the GPIO header. Keep power off.",
-          "Align all 40 pins|Match pin 1 on each board. Press straight down without shifting the connector by a row. Check clearance for the camera ribbon."],
-         close("S01 "+stack, pins, (.3,-1,1.8), (0,0,-80), 209),
-         "Board footprint", "Install the jack in the rear Ø12.6 hole. Inspect the connector labels on your HAT. CAD shows only board outlines.")
+    boards = pi+" RS03"
+    stack = boards+" RS04"
+    nuts = [ring((-189,y,z), X, 3.5, 2.89, 1.3, 6) for y,z in holes]
+    step(group, "Fit the Pi and driver",
+         "Pi Zero 2 W/Header + microSD|4 × RS10/6 mm spacers|4 × M2.5/Locknuts|HAT 15669/Original Waveshare",
+         close("B03 "+boards, boards, (-.28,-1,.28), (-178,-90,29), 190,
+               shift={**{k:(-6,0,0) for k in pillars.split()}, "RS01":(-21,0,0),"RS02":(-21,0,0),
+                      "RS03":(-45,0,0)},
+               hardware=nuts, context=pi_screws(-144),
+               arrows=[((-210,-90,10),(-183,-90,10)),((-171,-90,40),(-159,-90,40))]),
+         ["Fit the spacers and Pi|With power off, fit the microSD. Slide four spacers and the Pi onto the screws. Point CSI toward the camera. Keep the GPIO header on top.",
+          "Fit the nuts and ribbon|Fit all four nuts clear of the pads. Keep the board flat. Open the CSI latch, seat the 22-contact end and close the latch.",
+          "Seat the HAT last|Check the pull-ups on the next page. Match pin 1 on the two 40-pin headers. Press straight on. Keep the vents and connectors clear."],
+         close(plate+" "+pi, "RS01", (-1,-.2,.25), (-151,-134,40), 98, cable=route[-7:]),
+         "CSI toward the camera", "Check nut and HAT clearances on the real boards. Insulate the loose camera end of the ribbon before power tests.")
     wiring()
     group = "Arm reduction"
     gear = motor+" E02"
@@ -434,49 +484,41 @@ def manual():
          "Nut pocket on E02", "Support the housing. The pinion must clear the plate through a full turn. Remove all temporary shims.")
     double = "E03 RE02 RE03 RE04"
     step(group, "Build the compound gear",
-         "1 × E03/60 and 20 teeth|2 × 685ZZ/5 × 11 × 5 bearings|1 × RE04/8 mm metal sleeve",
-         d(double, "RE02 RE03 RE04", (-.38,-1,.35), shift={"RE02":(-38,0,0),"RE03":(34,0,0),"RE04":(-25,0,0)},
-           arrows=[((-80,0,-30.2),(-110,0,-30.2)),((-140,0,-30.2),(-129,0,-30.2))]),
-         ["Start on the large face|Seat one 685ZZ in the recess on the 60-tooth side. Apply force to the outer race only. Keep the bearing square.",
-          "Insert the 8 mm sleeve|Feed RE04 into the opposite opening until it rests against the first bearing’s inner race. Align the bores with a smooth Ø5 guide.",
-          "Fit the second bearing|Seat it on the 20-tooth side. Check that the sleeve stays between the inner races. Both bearings should sit flush."],
+         "1 × E03/60 and 20 teeth|2 × RE02/Ø11 × 5 printed bushings|1 × RE04/8 mm printed spacer",
+         d(double, "RE02 RE03 RE04", (-.38,-1,.35), shift={"RE02":(-26,0,0),"RE03":(44,0,0),"RE04":(25,0,0)},
+           arrows=[((-98,0,-30.2),(-110,0,-30.2)),((-140,0,-30.2),(-129,0,-30.2))]),
+         ["Start on the small face|Push one RE02 into the recess on the 20-tooth side by hand. Keep it square. The Ø5.2 bore must stay round.",
+          "Insert the 8 mm spacer|Feed RE04 from the other side. Align its Ø5.3 bore with the first bushing using a smooth Ø5 guide.",
+          "Fit the second copy of RE02|Seat it on the 60-tooth side. Both bushings must sit flush and stay in the gear. Check that the guide slides through freely."],
          close(double, "RE02", (-1,-.55,.65), (-128,0,-30.2), 39),
-         "Small gear faces out", "RE04 is the 8 mm sleeve inside the gear. Keep the separate 2 mm spacer RE05 for the next step.")
+         "Small gear faces out", "The two identical bushings are RE02 and RE03 in the model. RE04 sits between them. Keep the thinner RE05 for step 11.")
     train = gear+" "+double+" RE05"
     step(group, "Install the gear axle",
-         "1 × M5 × 50/Axle or screw|1 × M5/Thin washer|1 × RE05/2 mm spacer|1 × M5/Locknut",
+         "1 × M5 × 50/Smooth Ø5 shank|1 × M5/Thin washer|1 × RE05/2 mm printed shim|1 × M5/Locknut",
          close(train, double+" RE05", (-.44,-1,.54), (-147,0,-37), 192,
                shift={**{k:(-35,0,0) for k in double.split()}, "RE05":(-13,0,0)},
                hardware=fix(-230,0,-30.2,-DX,5,50)+[ring((-172,0,-30.2), X, 1, 4, 2.6)],
                arrows=[((-140,0,-30.2),(-126,0,-30.2)),((-175,0,-30.2),(-164,0,-30.2))]),
-         ["Prepare the axle|Slide a narrow washer under the M5 head. Pass the smooth Ø5 seat through the bearings, entering at the small gear.",
+         ["Prepare the axle|Check for at least 21 mm of smooth shank. Fit a thin washer under the head. Enter from the small gear side. Keep threads off the bushings.",
           "Add RE05|Place the 2 mm spacer on the axle between E03 and E01. Feed the axle through the plate and housing. Mesh E03 with E02.",
-          "Fit the inner locknut|Keep the washer on the inner race only. Remove excess play without binding the bearings. Check full nut engagement."],
+          "Fit the inner locknut|Engage the locknut fully. Leave 0.1–0.2 mm of axial play. Do not preload the plastic. Turn the gear by hand and feel for tight spots."],
          close(train, "E03", SIDE, (-120,0,-51), 133),
-         "20 to 60 teeth", "The 60-tooth wheel engages the motor pinion. Its smaller wheel remains outside to drive the arm sector.")
+         "20 to 60 teeth", "Check the gear for side wobble and play by pushing and pulling it gently. The 60-tooth wheel engages the motor pinion.")
     group = "Camera arm"
-    beam = "B01 B02"
-    route = [(-29,-254.9,40),(-115,-254.9,40)]
-    route.extend([(-115-22*math.sin(a),-232.9-22*math.cos(a),40) for a in np.linspace(.15, math.pi/2, 10)])
-    route += [(-137,-200,40),(-137,-70.5,40),(-167,-70.5,40)]
-    step(group, "Thread the camera ribbon",
-         "1 × B02/Elbow|1 × B01/Beam|1 × CSI cable/22 to 15 contacts|1 × test strip/Ribbon width",
-         d(beam, beam, (-1,-.17,1.8), cable=route),
-         ["Test the path|Deburr the 9.5 × 21 channel. Pass a test strip around the bend and through both parts. Check contact orientation at both ends.",
-          "Feed the narrow end|Enter B02 beside the camera mount and guide the ribbon around the 22 mm bend radius. Continue into B01. Avoid creases.",
-          "Exit the beam|Bring the ribbon out of the side window 55–86 mm from the pivot. Leave slack outside and protect both loose ends."],
-         close("B01", "B01", (-1,-.1,.35), (-137,-70,40), 74, cable=route[-2:]),
-         "Outer side window", "Allow about 300 mm from camera to window. Measure the full cable run on your build, including the moving loop.")
-    step(group, "Join the arm halves",
-         "2 × M3 × 16/Flange screws|4 × M3/Flat washers|2 × M3/Locknuts",
-         close(beam, "B02", (-.39,-1,.57), (-137,-212,40), 125,
-               shift={"B02":(0,-29,0)}, arrows=[((x,-227,40),(x,-201,40)) for x in (-149,-125)]),
-         ["Align the flat faces|Support both halves. Check the ribbon lies in the channel as you bring the two flanges together. Keep the cable off the joint faces.",
-          "Fit the screw pairs|Place a washer under each screw head. Pass each M3 × 16 through the aligned holes. Fit a washer and locknut on the opposite side.",
-          "Tighten gradually|Alternate sides so the flanges close evenly. Keep the printed ears intact. Check that the ribbon still has room to slide."],
-         close(beam, "", (1,.56,.64), (-137,-200,40), 71,
-               hardware=sum([fix(x,-194,40,DY,3,16) for x in (-149,-125)], [])),
-         "24 mm hole spacing", "Verify that both screws extend through the locking ring. Use only enough torque to seat the parts.")
+    pod = "B03 B04 "+stack
+    cover_holes = [(y,z) for y in (-128,-52) for z in (-6,60)]
+    step(group, "Close the vented pod",
+         "1 × B04/Vented cover|4 × M3 × 10/Head Ø6 × 2.2 max|1 × sleeve/Motor and DC wiring",
+         close(plate+" B04 "+stack, "B04", (-.48,1,.48), (-174,-91,29), 242,
+               shift={"B04":(-59,0,0)},
+               hardware=sum([fix(-111,y,z,DX,3,10,2.2) for y,z in cover_holes], []),
+               arrows=[((-213,-90,31),(-198,-90,31)),((-122,-128,60),(-144,-128,60))]),
+         ["Separate the two cable paths|Keep power off. Lay the two motor leads and DC pair in the open 39 × 19 slot at the pivot end of B04. Keep the plugs seated at the HAT.",
+          "Seat the cover|Check M1, M2 and polarity. Keep the CSI ribbon at the camera end. Leave slack at the plugs. Slide B04 over the boards without pinching.",
+          "Secure from behind B03|Pass each M3 × 10 through B03 into B04 from the beam side. Tighten evenly. Do this before attaching the arm to the pivot."],
+         close(plate+" B04", "B03", (1,.18,.22), (-145,-90,25), 152,
+               hardware=sum([fix(-137,y,z,DX,3,10,2.2) for y,z in cover_holes], [])),
+         "Four rear screws", "Print B04 on its closed outer face. Keep vents open. Check plug clearance. Low screw heads must clear the gear cover through 0–45°.")
     arm = "B01 E04"
     step(group, "Fasten the sector",
          "1 × E04/Toothed sector|2 × M4 × 30/Low-profile heads|2 × M4/Washers|2 × M4/Locknuts",
@@ -488,46 +530,46 @@ def manual():
           "Secure from the outside|Fit washers and locknuts on the exposed B01 side. Tighten evenly. Keep the large M8 pivot hole free."],
          close(arm, "E04", SIDE, (-137,-17,40), 88,
                hardware=[ring((-148,y,40), X, 5, 4, 2.1, 6) for y in (-21,-40)]),
-         "Outer nut side", "The teeth point down toward E03. Check head and thread clearance over the entire 45° travel.")
-    pivot = train+" "+arm+" RE06"
+         "Outer nut side", "The pod is hidden for clarity. E04 teeth face E03. Check screws clear B04 and the gear cover through the full 45° travel.")
+    pivot = train+" "+arm+" RE06 "+pod
     step(group, "Assemble the pivot",
-         "1 × M8 × 55/Smooth pivot seat|2 × M8/Wide washers|1 × RE06/Friction washer|1 × M8/Locknut",
-         close(pivot, arm+" RE06", (-.34,-1,.5), (-175,0,40), 211,
-               shift={"B01":(-44,0,0),"E04":(-44,0,0),"RE06":(-23,0,0)},
+         "1 × M8 × 55/Smooth pivot seat|2 × M8/Wide washers|1 × RE06/Firm TPU washer|1 × M8/Locknut",
+         close(pivot, arm+" RE06", (-.34,1,.48), (-175,0,30), 220,
+               shift={**{k:(-44,0,0) for k in (arm+" "+pod).split()}, "RE06":(-23,0,0)},
                hardware=fix(-257,0,40,-DX,8,55)+[ring((-195,0,40), X, 2, 11, 4.3),
                  ring((-95,0,40), X, 2, 11, 4.3),ring((-80,0,40), X, 8, 7.5, 4.2, 6)],
                arrows=[((-161,0,40),(-145,0,40)),((-135,0,40),(-117,0,40))]),
-         ["Support the arm horizontally|Block the arm at 0°. From the outside, feed the M8 screw through a wide washer, B01 and E04.",
-          "Insert the brake washer|Slip the Ø26 × 3 friction washer RE06 between E04 and E01. Mesh the sector teeth with the small wheel on E03.",
+         ["Support the arm horizontally|Block the arm and pod at 0°. From the outside, feed the M8 screw through a wide washer, B01 and E04.",
+          "Insert the brake washer|Slip the clean, dry Ø26 × 3 printed RE06 between E04 and E01. Mesh the sector teeth with the small wheel on E03.",
           "Close the stack|Pass the axle through E01. Fit the second wide washer and locknut inside. Keep the support in place while adjusting friction."],
          close(pivot, "RE06", (-.09,1,.05), (-123,0,40), 51),
-         "3 mm friction washer", "The second drive stage engages the sector at 0°. Combined reduction is 18:1. The gears can be back-driven.")
+         "3 mm washer, Ø8.5 bore", "The second drive stage engages the sector at 0°. Combined reduction is 18:1. The gears can be back-driven.")
     guide = pivot+" RE07"
-    step(group, "Fit the travel stop",
-         "1 × RE07/Ø6 × 12.5 sleeve|1 × M4 × 35/Head Ø8 max|1 × M4/Locknut",
-         close(guide, "RE07", (-.88,-1,.16), (-153,3,18), 144, shift={"RE07":(-26,0,0)},
+    step(group, "Fit the slot guide",
+         "1 × RE07/Ø6 × 12.5 printed guide|1 × M4 × 35/Head Ø8 max|1 × M4/Locknut",
+         close(guide, "RE07", (-.58,1,.2), (-153,3,18), 155, shift={"RE07":(-26,0,0)},
                hardware=fix(-211,0,18,-DX,4,35), arrows=[((-143,0,18),(-130,0,18))]),
          ["Locate the slot|Support the arm at 0°. Find the curved slot below the pivot in E04. Line up the lower end with the Ø4.5 hole in E01.",
           "Slide in RE07|Seat the smooth sleeve against E01. Pass the M4 × 35 from outside through the sleeve and side plate. Fit the locknut inside.",
-          "Check the restraint|Clamp the sleeve to E01. Leave E04 free to slide around it. Check for rubbing at the screw head and sector."],
+          "Check the slot|Secure RE07 to E01 without crushing the plastic. Leave E04 free to slide around it. Check the screw head clears the sector."],
          close(guide, "RE07", SIDE, (-127,9,22), 52),
-         "Sleeve in the slot", "The slot limits travel mechanically. Vela has no home sensor. Never drive into the stops to set zero.")
+         "Guide in the slot", "RE07 cannot support the arm. Keep a separate restraint in place. Vela has no home sensor. Never drive into the stops to set zero.")
     step(group, "Check the brake",
-         "1 × support/Under the camera end|1 × dummy load/Match camera mass|Power off/No motor torque",
+         "1 × safety catch/Independent of RE06|1 × dummy load/Match camera mass|Power off/No motor torque",
          d(guide+" B02", "RE06", (-1,-.37,.36),
-           marks=[((-10,-260,40),-9,48),((-144,0,40),19,-32),((-125,0,-29),63,30)]),
-         ["Set a catch under the arm|Keep the camera off. Secure a dummy load matching the camera and its fasteners at the mounting plate. Guard the full drop path.",
+           marks=[((-10,-260,40),-9,48),((-144,0,40),19,-32),((-135,-162,40),0,58)]),
+         ["Fit an independent restraint|Fit the complete pod and cables. Put a catch under the arm. Attach a dummy load matching the camera at its mount. Clear the drop path.",
           "Adjust friction gradually|With power disconnected, adjust the M8 locknut in small increments. Keep hands away from teeth. Test the hold just above the catch.",
-          "Stop if the arm slips|Do not fit the camera until the brake holds without power. Recheck with the real load supported. Excess friction can cause missed steps."],
+          "Check for creep|Mark the beam height. Watch it for a full scan duration with power off. Stop at any drift or distortion. Repeat with the camera over the catch."],
          close(pivot, "RE06", (-.34,.9,.42), (-130,0,40), 73,
                hardware=fix(-146,0,40,-DX,8,55)+[ring((-145,0,40), X, 2, 11, 4.3)]),
-         "Adjust at the pivot", "Holding torque and load limits remain unverified. Keep the arm supported when handling or servicing the scanner.")
+         "Adjust at the pivot", "TPU can creep. Load limits are unverified. Keep an independent catch throughout use, clear of the moving parts. Never rely on RE06 alone.")
     covered = guide+" E05"
     step(group, "Close the gear housing",
          "1 × E05/Gear cover|2 × M4 × 55/Lower screws|2 × M4/Locknuts",
-         close(covered+" S01", "E05", (-.65,-1,.45), (-150,0,-31), 339, shift={"E05":(-70,0,0)},
+         close(covered+" S01", "E05", (-.65,1,.45), (-150,0,-31), 348, shift={"E05":(-70,0,0)},
                arrows=[((-177,y,-81),(-109,y,-81)) for y in (-31,31)]),
-         ["Place the cover|Support the arm. Fit E05 over the gears from outside. Seat both tubular bosses against E01. Keep the ribbon outside.",
+         ["Place the cover|Support the arm. Fit E05 over the gears from outside. Seat both tubular bosses against E01. Keep the wiring outside.",
           "Use the lower pair|Pass both M4 × 55 screws through E05, E01 and S01. Fit the locknuts from inside the base and tighten evenly.",
           "Inspect the upper opening|Check screw heads and the moving sector at both ends of travel during commissioning. Keep hair, fingers and cables clear."],
          close(covered, "E05", (-1,-.23,.1), (-135,0,-72), 117,
@@ -541,22 +583,30 @@ def manual():
          close(camera, "RB01", (1,.48,.46), (0,-248,40), 143, shift={"RB01":(0,30,0)},
                hardware=fix(2.36,-290,40,-DY,6.35,8,2.7),
                arrows=[((2.36,-229,40),(2.36,-259,40)),((2.36,-281,40),(2.36,-266,40))]),
-         ["Support the camera end|Remove the dummy load. Place the camera upright in portrait orientation with the lens facing the platter and its cable exit toward the elbow.",
+         ["Support the camera end|Remove the dummy load. With power off, seat the 15-contact end at the camera. Point the lens at the platter and cable toward the elbow.",
           "Set the slot position|Center the screw in the adjustment slot. The 8 mm screw projects about 3 mm beyond the plate. Check the actual housing before tightening.",
           "Aim and secure|With the arm level, aim at a point 40 mm above the platter center. Allow ±3 mm of adjustment. Protect the threaded insert from overtightening."],
          close(camera, "RB01", (-.41,1,.31), (-8,-247,40), 85),
-         "Lens toward platter", "Check the 1/4-20 thread in the ABS housing. Add a washer if needed. Repeat the brake check with the arm supported.")
-    sub = covered+" S01 B02 RB01 "+stack
-    loop = [(-144,-70.5,40),(-163,-82,28),(-170,-90,-8),(-154,-96,-52),
-            (-122,-84,-73),(-85,-54,-75),(-58,-43,-78),(-33,-13,-88)]
-    step(group, "Leave a moving loop",
-         "1 × CSI ribbon/From the arm|Soft guides/Fixed sections only|Power off/Check both latches",
-         close(sub, "RS01", (-1.25,-1,.89), (-110,-47,-29), 297, cable=loop),
-         ["Route outside the gears|Guide the narrow end from the beam window through the slot on the arm side of S01. Leave a loose loop outside the gear cover.",
-          "Connect the ribbon|Check contact orientation at each end. Open the latches, seat the cable squarely and close the latches gently. Lift the HAT if needed.",
-          "Check the whole arc|Use soft restraints only on fixed sections. During testing, watch the loop through 0–45°. Stop if a connector pulls or the ribbon catches."],
-         close("S01 "+pi, "RS01", TOP, (-56,-24,-82), 132, cable=loop[-3:]),
-         "Route to the CSI socket", "The dashed path is schematic. Measure it with a test strip. The 600 mm estimate must be checked against your actual path.")
+         "Lens toward platter", "Mount in portrait orientation. Check the 1/4-20 thread. Repeat the brake test with the camera, pod and cables over the catch.")
+    sub = covered+" S01 B02 RB01 "+feet
+    # S01 radial opening to the open slot on the pivot edge of B04, at 0°.
+    loop = [(-85,-55,-75),(-110,-69,-85),(-141,-79,-80),(-185,-72,-47),
+            (-211,-45,-27),(-218,-19,-13),(-209,-8,5),(-185,-11,19),
+            (-173,-26,21),(-173,-46,21)]
+    # Round off the corners of the free span without moving the two anchors.
+    for _ in range(2):
+        pairs = zip(np.asarray(loop[:-1]), np.asarray(loop[1:]))
+        loop = [loop[0]] + [a+(b-a)*t for a,b in pairs for t in (.25,.75)] + [loop[-1]]
+    # Preserve a long straight segment for the arrowhead at the moving anchor.
+    loop = [loop[0], *loop[4:-4], loop[-1]]
+    step(group, "Shape the pivot loop",
+         "2 × motor leads/Four wires each|1 × DC pair/Fixed jack to HAT|Flexible sleeve/Strain relief at both ends",
+         close(sub, "B04", (-1,.078,.2), (-139,-40,-20), 335, cable=loop),
+         ["Protect the bundle|With power off, sleeve both motor leads and the DC pair. Keep them separate from the CSI ribbon, which stays entirely on the arm.",
+          "Secure both ends|Use the lacing holes at the pivot end of B04. Anchor the other end at the S01 opening. Leave a loose loop outside the gear cover.",
+          "Check the full travel|Support the arm. Watch the loop during the first 0–45° test. Stop for tension, rubbing or contact with gears, screws or the platter."],
+         close("B04 B03 B01", "B04", (-.6,1,.22), (-173,-47,21), 77, cable=[loop[-3],loop[-1]]),
+         "Pivot side of B04", "The dashed route is schematic. Protect both openings from abrasion. Recheck the brake with the cables in place before powering up.")
     group = "Turntable"
     deck = "P03 R01"
     screw_pts = [(x,y) for x in (54.7,85.7) for y in (-15.5,15.5)]
@@ -571,15 +621,15 @@ def manual():
          d(deck, "R01", (.44,-1,-1.45)),
          "Deck underside", "Check shaft projection and head height before installing the pinion. No fastener may touch the rotating platter.")
     spindle = deck+" R03 R02"
-    step(group, "Stack the 608 bearings",
-         "2 × 608ZZ/8 × 22 × 7 bearings|1 × flat driver/Outer race only",
+    step(group, "Fit the deck bushings",
+         "2 × R02/Ø22 × 7 printed bushings|Ø8.2/Bore in each bushing",
          close(spindle, "R03 R02", (.29,-1,.56), (0,0,9), 138, shift={"R02":(0,0,49),"R03":(0,0,32)},
                arrows=[((0,0,22),(0,0,7)),((0,0,-1),(0,0,-18))]),
-         ["Inspect the bore|Clear debris from the central Ø22.10 seat. Support the underside of the hub before installing the bearings.",
-          "Press in the lower bearing|Insert the first 608ZZ from the top of P03. Keep it square and apply pressure only to the outer race. Seat it against the shoulder.",
-          "Stack the second bearing|Feed the other 608ZZ from the same side. Its upper face should sit flush with the deck. Check rotation by hand."],
+         ["Inspect the seat|Clear debris from the central Ø22.1 seat. Support the underside of the hub and check both printed bushings for flared edges.",
+          "Seat the lower copy first|From the top of P03, push one R02 down to the shoulder. Keep it square. Use light hand pressure. It should fit snugly.",
+          "Stack the second copy|Push the other R02 into the same seat. Its top should sit flush with the deck. A smooth Ø8 shank should turn freely through both."],
          close(spindle, "R02", (.4,-.64,1.3), (0,0,-18), 48),
-         "Upper bearing flush", "The outer races must hold in the printed seat. Stop if they spin in the housing or require excessive pressure.")
+         "Top bushing flush", "R02 and R03 in the model are identical. Reprint if a bushing turns in the seat, distorts on insertion or binds on the shaft.")
     ready = spindle+" P02"
     step(group, "Set the platter pinion",
          "1 × P02/20 teeth|1 × M3 nut/2.4 mm thick|1 × M3 × 5/Set screw|1.5 mm/Temporary shim",
@@ -597,32 +647,33 @@ def manual():
          d(platter, "P01", (.68,-1,.37), shift={"P01":(0,0,66)},
            arrows=[((x,y,48),(x,y,-17)) for x,y in ((-57,-57),(63,-41))]),
          ["Keep the deck supported|Leave the underside accessible. Remove any remaining shims or debris. Inspect the printed teeth and the clearance groove.",
-          "Lower the platter gear first|Face the 120-tooth gear down. Center P01 over the bearing pair. Align the hub and lower the platter without forcing the teeth.",
+          "Lower the platter gear first|Face the 120-tooth gear down. Center P01 over the bushings. Align the hub and lower the platter without forcing the teeth.",
           "Engage the pinion|Turn slightly to seat the teeth. Inspect at the rim for uneven spacing. Hold the parts together until the axle is fitted."],
          close("P01 P02", "P02", (.13,-.41,-1), (61,0,-12), 57),
          "Mesh seen from below", "The two gear centers are 70.2 mm apart. Their teeth should meet without binding.")
     hub = platter+" R04 R05 P04"
     step(group, "Retain the hub",
          "1 × M8 × 45/90° head, Ø18 max|1 × P04/Thrust spacer|1 × M8/Locknut",
-         close(hub, "R04 R05 P04", (.2,-1,.24), (0,0,-15), 255,
-               shift={"R04":(0,0,54),"P04":(0,0,-16),"R05":(0,0,-39)},
-               arrows=[((0,0,9),(0,0,0)), ((0,0,-46),(0,0,-35)),((0,0,-72),(0,0,-53))]),
-         ["Insert the axle from above|Feed the M8 × 45 through the platter and both bearings. Prefer a smooth shank across the bearings. Seat the head flush or recessed.",
-          "Fit P04 from below|Place the small printed thrust spacer against the lower bearing’s inner race. Hold the platter securely while fitting the locknut.",
-          "Adjust end play|Tighten just enough to remove play. Check free rotation without crushing P04 or binding the bearings. Keep the assembly off S01."],
+         close(hub, "R04 R05 P04", (.2,-1,.14), (0,0,-15), 255,
+               shift={"R04":(0,0,54),"P04":(0,0,-24),"R05":(0,0,-39)},
+               arrows=[((0,0,9),(0,0,0)), ((0,0,-55),(0,0,-40)),((0,0,-73),(0,0,-61))]),
+         ["Insert the axle from above|Feed the M8 × 45 through P01 and both bushings. The smooth shank must reach at least 32 mm from the top of the head. Seat it flush.",
+          "Fit P04 from below|Place the printed thrust spacer against the lower bushing. Support the platter and fully engage the locknut from below.",
+          "Adjust end play|Leave 0.1–0.2 mm axial play. Do not preload the bushings. Rotate by hand and check the rim against a fixed pointer for wobble."],
          close(hub, "R05 P04", (.7,-1,-.38), (0,0,-37), 65),
-         "Spacer above locknut", "Finish the center nut before closing the base. Check that the nut and shaft cannot reach the wires or HAT.")
+         "Spacer above locknut", "Finish the center nut before closing the base. Check that the nut and shaft cannot reach the wires inside S01.")
     group = "Final assembly"
     closed = sub+" "+hub
-    step(group, "Connect the two motors",
-         "2 × leads/4 wires per motor|1 × panel jack/Rear opening|Soft clips/Stationary wiring",
-         close(sub, "RS03 RE01", (.1,-1,2.15), (-19,0,-56), 358,
-               marks=[((-85,0,-70),-55,-27),((18,0,-75),67,-37),((0,100,-76),57,-2)]),
-         ["M2 goes to the arm|Isolate all power. Connect the arm motor to M2, preserving the winding pairs checked at step 07. Keep the lead inside the base.",
-          "M1 goes to the platter|Support the deck beside the housing. Connect its motor to M1. Leave enough slack to lower the deck without pulling a plug.",
-          "Check the DC input|Finish the rear jack connection. Recheck polarity and protection. Keep mains power outside S01. Use soft clips away from vents and heat sinks."],
-         close(closed+" RS04", "R05 R01 RS03 RS04", (.06,-1,.01), (27,0,-53), 167, shift={"S01":(0,0,-150)}),
-         "Check against real HAT", "Orange blocks show the HAT clearance and motor. Keep wiring clear of the rotating M8 nut, motor and gears.")
+    step(group, "Connect the base wiring",
+         "M1/Platter motor|M2/Arm motor|DC jack/Rear Ø12.6 hole|Soft clips/Fixed wiring",
+         close("S01 RE01 "+feet, "RE01", (.1,-1,2.15), (-19,0,-64), 377,
+               marks=[((62,0,-75),-31,-34),((-85,0,-70),-55,-27),((0,100,-76),57,-2)],
+               cable=[(-85,-55,-75),(-55,-35,-82),(-36,-27,-82),(31,-27,-82),(56,-12,-81)]),
+         ["M1 goes to the platter|Disconnect all power. Support the deck beside S01. Connect the platter motor to its marked M1 lead. Leave slack to lower the deck.",
+          "M2 goes to the arm|Reconnect the arm motor to M2. Preserve the winding pairs checked at step 08. Clip both leads clear of posts and the center nut.",
+          "Check the fixed DC jack|Check the DC pair from the rear jack to the HAT in B04. Confirm polarity and protection. Keep mains power outside S01."],
+         close("S01 RE01", "RE01", (-.89,-1,.22), (-86,-55,-74), 96, cable=[loop[0],loop[2]]),
+         "Side opening in S01", "Use the 16 × 22 side opening. Reuse an older S01 only if its slot clears the bundle without rubbing. Leave old Pi holes empty.")
     lift = {k:(0,0,83) for k in hub.split()}
     step(group, "Lower the deck",
          "1 × P03/Loaded deck|1 × S01/Prepared base|4 × posts/Check alignment",
@@ -630,14 +681,14 @@ def manual():
                arrows=[((x,y,58),(x,y,-24)) for x,y in [(-v,-v),(v,-v)]]),
          ["Align the flat edges|Bring the complete platter assembly over S01. Match the flat side of P03 with the flat housing face beside the arm motor.",
           "Watch the cables|Lower slowly. Keep leads clear of posts and the center nut. Stop and lift the deck if a wire catches or a connector moves.",
-          "Seat all four corners|Check that P03 contacts all four posts and that its four mounting holes align with the M3 inserts. Never pull a warped deck flat with screws."],
+          "Seat all four corners|Check that P03 contacts all four posts and that its four mounting holes align with the M3 pilots. Never pull a warped deck flat with screws."],
          close("P03 S01 E01", "P03", TOP, (-81,0,-23), 237),
          "Flat side by E01", "Before fastening, check the arm bracket clearance. Make sure no loose part remains in the housing.")
     step(group, "Use the service opening",
          "4 × M3 × 10/Head Ø6 max|1 × P05/Removable plug|90°/Between fasteners",
          service_port,
-         ["Align the first hole|Keep power off. Rotate the platter slowly until the Ø8 port aligns with a P03 hole and insert below. Start one M3 × 10 screw through the port.",
-          "Turn a quarter turn|Turn 90° from A to B. Repeat for C and D. Revisit each screw and tighten evenly. Keep heads below the platter.",
+         ["Align the first hole|Keep power off. Align the Ø8 port with a P03 hole and the pilot in S01. Start one M3 × 10 screw by hand through the port.",
+          "Turn a quarter turn|Turn 90° from A to B. Repeat for C and D. Snug the screws evenly by hand. Avoid stripping the posts. Keep heads below the platter.",
           "Close with P05|Press the plug into its Ø12 recess without glue. To remove later, turn an M3 screw a few turns into the pilot hole and pull gently."],
          close("P05 P01", "P05", (.7,-1,.74), (95,0,6), 47, shift={"P05":(0,0,17)},
                arrows=[((95,0,11),(95,0,0))]),
@@ -648,10 +699,10 @@ def manual():
 
 
 def wiring():
-    page("Control electronics", "07   Check the wiring")
+    page("Control electronics", "08   Check the wiring")
     rect(33, 78, 57, 48, INK)
     rect(33, 78, 4, 48, HOT)
-    text(63, 112, "07", 29, BOLD, WHITE, 1)
+    text(63, 112, "08", 29, BOLD, WHITE, 1)
     text(104, 112, "Check the wiring", 26, BOLD)
     text(33, 154, "Original Waveshare 15669    /    Two DRV8825 drivers    /    1/16 microstepping", 12, BOLD)
     rect(33, 174, W-66, 236, PANEL)
@@ -677,12 +728,12 @@ def wiring():
         text(481, y+33, caption, 10, FONT, SUB, 1)
         line([(383,y+21),(416,y+21)], HOT, 2.2)
     for i, (head, detail) in enumerate([
-        ("Disconnect all power before changing a cable.",
-         "Identify each winding pair on both motors. Match each coil to its A or B pair by the HAT labels. Check DC polarity, jack and fuse. Use an external regulated supply matched to your board. Avoid a second 5 V feed when the HAT powers the Pi."),
+        ("Disconnect power and route the leads before plugging in.",
+         "Pass both motor leads and the DC pair through the side opening in S01 first. Fit the rear jack. Label M1 and M2. Match each coil to A or B on the HAT. Check polarity and fuse. Use a regulated supply. Avoid a second 5 V feed when the HAT powers the Pi."),
         ("Check the enable lines and current limits.",
          "Check for 2.2 kOhm pull-ups to 3.3 V on both nENBL lines. Add missing ones. M1 uses BCM 12 (pin 32), M2 uses BCM 4 (pin 7). With motors disconnected, verify both stay high at boot and shutdown. Follow the board manual for each current limit."),
         ("Test both bare motors before fitting the gears.",
-         "Set each switch by its D label. Install the Pi kit and follow the staged motor checks in the scan app guide. Secure both motors and keep the shafts clear. Check direction separately. Shut down and disconnect all power before continuing.")]):
+         "Support the arm beside S01. Set each D switch as shown. Secure both motors and keep shafts clear. Install the Pi kit. Follow the scan app motor tests. Check direction. Shut down, disconnect power and unplug the motors at their motor ends.")]):
         y = 444+i*101
         dot(44, y-4, i+1)
         text(65, y, head, 13, BOLD)
@@ -703,9 +754,9 @@ def commission(scanner):
          diagram(scanner, "P01 RB01", (-1.4,.51,.85),
                  marks=[((95,0,0),0,-34),((-144,0,40),0,-45),((0,-245,40),-36,-36)]),
          ["Inspect before power-up|With the arm supported, check the platter by hand. Recheck all cables, the brake, polarity, motor current limits and clearances.",
-          "Test in small increments|Follow the mounted-axis tests in the scan app guide. Confirm the platter direction and upward arm motion. Check the full travel with no object.",
-          "Supervise the first scan|Calibrate on the next page. Start with Low and an empty platter. Stop for binding, sag, overheating, cable strain or missed steps."],
-         group_view(scanner, "RE07 E04", (-1,-.35,.3), (-125,15,20), 125),
+          "Test in small increments|Follow the mounted-axis tests. Verify direction. Watch B04 clear E05 and S01 over 0–45°. Power down and repeat the brake test.",
+          "Supervise the first scan|Calibrate next. Run Low with an empty platter. Monitor motor and HAT temperatures with B04 closed. Stop for heat, sag or missed steps."],
+         group_view(scanner, "RE07 E04", (-1,.4,.3), (-125,15,20), 125),
          "No automatic homing", "Before each scan, support the arm, stop the service and return to 0° safely. Avoid forcing gears. Keep a support ready.")
 
 
@@ -799,34 +850,34 @@ def hardware_list():
     """Use the same quantities and names as the web and CSV bill of materials."""
     with (ROOT / "Nomenclature.csv").open(encoding="utf-8-sig", newline="") as src:
         items = list(csv.DictReader(src, delimiter=";"))
-    if len(items) != 36:
+    if len(items) != 37:
         raise ValueError("Check the printed parts checklist against the updated BOM")
     page("Reference", "Hardware checklist")
     text(33, 99, "Hardware checklist", 28, BOLD)
     link(W-33, 97, SITE+"#components", "See all specifications", align=2)
-    text(33, 123, "Check each line before starting. The quantities below cover one scanner.", 11, FONT, SUB)
+    text(33, 123, "Entries marked PRINT are part of the 31 pieces on page 2. Count them only once.", 11, FONT, SUB)
     rows = {
-        "Control": "Pi Zero 2 W|Waveshare HAT 15669|microSD|Pull-up resistors|Insulating spacers|M2.5 × 7 screws|M2.5 × 4 screws|Anti-slip feet",
+        "Control": "Pi Zero 2 W|Waveshare HAT 15669|microSD|Pull-up resistors|RS10 Pi spacers|M2.5 × 16 screws|M2.5 locknuts|M3 × 12 screws|M3 × 10 screws|RS14 TPU feet",
         "Power": "External DC supply|Panel jack and cable",
         "Drive": "Short bipolar NEMA 17|Four-wire motor lead|M3 × 5 set screw + nut",
-        "Turntable": "608ZZ|M8 × 45 + locknut|M3 × 14 screws|Heat-set inserts|M3 × 10 screws",
-        "Elevation": "M4 × 25 + locknuts|M4 × 55 + locknuts|M3 × 10 socket screws|685ZZ|M5 × 50 axle kit|RE04 spacer|RE05 spacer|M8 × 55 pivot kit|RE06 brake washer|RE07 sleeve|M4 × 35 + locknut",
+        "Turntable": "R02 bushings|M8 × 45 + locknut|M3 × 14 screws|M3 × 10 screws",
+        "Elevation": "M4 × 25 + locknuts|M4 × 55 + locknuts|M3 × 10 socket screws|RE02 bushings|M5 × 50 axle kit|RE04 spacer|RE05 shim|M8 × 55 pivot kit|RE06 brake|RE07 guide|M4 × 35 + locknut",
         "Arm": "M4 × 30 low heads|M3 × 16 flange screws",
         "Camera": "IMX519 in ABS|1/4-20 camera screw|CSI ribbon",
-        "Wiring": "Soft clips and guides",
+        "Wiring": "Sleeve and clips",
         "Printing": "Filament and samples",
     }
     details = [
         "2 × 20 male header", "Original dual DRV8825", "Raspberry Pi OS", "2.2 kOhm to 3.3 V",
-        "M2.5, 6 mm tall", "From below", "From above", "At least 4 mm high",
+        "Ø5.5 × 6, Ø2.9 bore", "90°, head Ø5 max", "Above Pi, below HAT", "B03 to B01", "B04, Ø6 × 2.2 max", "Ø14 × 5 + thin tape",
         "Match board and load", "Ø12.6 opening",
         "1.8°, Ø5 shaft", "Check winding pairs", "1 kit per pinion",
-        "8 × 22 × 7", "90°, head Ø18 max", "90° countersunk", "M3 for Ø4.1 pilots", "Heads Ø6 max",
-        "Upper side plate", "Lower cover", "Arm motor", "5 × 11 × 5",
-        "Thin washer + locknut", "Ø7 × 8, Ø5.1 bore", "Ø7 × 2, Ø5.1 bore",
-        "2 washers + locknut", "Ø26 × 3, Ø8.5 bore", "Ø6 × 12.5, Ø4.2 bore", "Head Ø8 max",
+        "Ø22 × 7, Ø8.2 bore", "90°, head Ø18 max", "90° countersunk", "Heads Ø6 max",
+        "Upper side plate", "Lower cover", "Arm motor", "Ø11 × 5, Ø5.2 bore",
+        "Thin washer + locknut", "Ø7.5 × 8, Ø5.3 bore", "Ø9 × 2, Ø5.3 bore",
+        "2 washers + locknut", "Firm TPU, Ø26 × 3", "Ø6 × 12.5, Ø4.2 bore", "Head Ø8 max",
         "Washers + locknuts", "4 washers + 2 nuts¹",
-        "Arducam B0371", "8 mm under head", "22 to 15 contacts", "Fixed wiring only", "PETG proposed",
+        "Arducam B0371", "8 mm under head", "300 mm, 15 to 22 pins", "Anchor both ends", "PETG + firm TPU",
     ]
     n = 0
     for side, groups in enumerate([["Control","Power","Drive","Turntable"],
@@ -843,14 +894,21 @@ def hardware_list():
                 c.setStrokeColor(HexColor(SUB))
                 c.rect(x+3,H-y,8,8,stroke=1,fill=0)
                 text(x+18,y,row["Qty"]+"×",10.2,BOLD,HOT)
-                text(x+36,y,name,9.8,BOLD,INK,limit=113)
+                printed = row["Part"].startswith("Printed ")
+                if printed:
+                    key = name.split()[0]
+                    assert row["Dimensions or reference"].startswith(key+" ")
+                    assert int(row["Qty"]) == QUANTITIES[key]
+                    rect(x+117,y-9.5,30,12,HOT)
+                    text(x+132,y-.5,"PRINT",8,MONO,WHITE,1)
+                text(x+36,y,name,9.8,BOLD,INK,limit=80 if printed else 113)
                 text(x+151,y,details[n],9.5,FONT,SUB,limit=107)
                 n += 1
                 y += 21
             y += 4
     rect(33, 726, W-66, .7, LINE)
     text(33, 747, "¹ Use two M3 locknuts and four washers total at the elbow joint. Use plain M3 nuts inside the pinions.", 10, FONT, MAIN)
-    text(33, 764, "Use a caliper and test pieces to check fits. Keep the hardware separated by step.", 10, FONT, MAIN)
+    text(33, 764, "Prepare a separate arm restraint, a test load and thin double-sided tape for the feet.", 10, FONT, MAIN)
     c.showPage()
 
 

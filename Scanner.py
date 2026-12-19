@@ -5,10 +5,10 @@ import build123d as b
 
 DOSSIER = Path(__file__).resolve().parent
 sys.path.insert(0,str(DOSSIER))
-import socle, plateau, elevation, bras
+import socle, plateau, elevation, bras, boitier_pi
 
 def composants():
-    return socle.pieces() + plateau.pieces() + elevation.pieces() + bras.pieces()
+    return socle.pieces() + plateau.pieces() + elevation.pieces() + bras.pieces() + boitier_pi.pieces()
 
 def gen_step():
     instances = []

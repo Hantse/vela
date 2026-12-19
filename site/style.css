@@ -70,6 +70,11 @@ h2{font-size:clamp(50px,5vw,90px);line-height:1.05;font-weight:600}
 .chapter .eyebrow{margin-bottom:20px}
 .notice{max-width:670px;margin-top:22px}
 .notice strong{color:var(--ink)}
+.upgrades{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:24px}
+.retrofit{display:flex;align-items:flex-start;flex-direction:column;gap:8px;background:var(--panel);border-left:3px solid var(--hot);padding:20px 24px 12px}
+.retrofit p{font-size:15px}
+.retrofit .inline{margin-top:auto}
+.retrofit svg{color:var(--hot)}
 .build{display:grid;grid-template-columns:1.12fr 1fr;gap:5.5vw;align-items:stretch;margin-top:46px}
 .diagram{min-height:480px;position:relative;background:var(--panel)}
 .diagram .code{position:absolute;top:22px;left:26px;color:var(--sub)}
@@ -94,6 +99,8 @@ small{font-size:11px;opacity:.78}
 .part{padding:20px;display:flex;flex-direction:column;position:relative;background:var(--paper);min-width:0}
 .part:hover{background:white}
 .part .code{justify-content:space-between}
+.part .code small{color:var(--sub);letter-spacing:.04em}
+.part .code .copies{color:#a63a10}
 .part canvas{width:100%;aspect-ratio:1.9;display:block;margin:10px 0 18px}
 .part b{font-size:17px;letter-spacing:-.025em;font-weight:500;display:flex;justify-content:space-between;gap:7px;line-height:1.25}
 .part svg{color:var(--hot);width:17px;height:17px}
@@ -162,7 +169,11 @@ h1{letter-spacing:-.069em}
   .controls{left:12px;right:12px;bottom:10px}.controls button{width:40px;height:40px}
   .step p,.notice,article p{font-size:16px}.step p{margin-left:0}
   .notice{margin-top:14px}.resources{gap:0}.resources a+a{border-top:0}
-  .filters button{padding:9px 12px;font-size:14px}#amount{display:none}
+  .upgrades{grid-template-columns:1fr;gap:12px}
+  .retrofit{padding:17px 18px 9px}
+  .filters button{padding:9px 12px;font-size:14px}
+  #amount{margin-left:10px;font-size:11px}
+  .catalog{align-items:flex-start;flex-direction:column;gap:12px}
   #parts{grid-template-columns:repeat(2,1fr)}.part{padding:14px}.part b{font-size:15px}
   .part canvas{aspect-ratio:1.55}.catalog{margin:26px 0 16px}
   h2{font-size:clamp(40px,9vw,62px)}.chapter{padding-block:56px}
@@ -172,6 +183,7 @@ h1{letter-spacing:-.069em}
   .actions{gap:16px}.btn,.inline{font-size:14px;gap:8px}.btn{padding:14px}
   .switch button{padding:11px 10px;font-size:12px}.modes{gap:3px}
   .part{padding:11px}.part b{font-size:14px;line-height:1.35}.filters button{padding:9px}
+  .part .code,.part .code small{font-size:10px}
 }
 @media(max-width:365px){.actions{align-items:flex-start;flex-direction:column;gap:5px}.switch button{padding-inline:7px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}

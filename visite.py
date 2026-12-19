@@ -49,6 +49,7 @@ def main():
               "LICENSE": (VENDOR / "three-LICENSE.txt").read_text(encoding="utf-8"),
               "MODULES": modules(), "SHAPES": json.dumps(shapes, separators=(",", ":")),
               "AXES": json.dumps([PIVOT, MILIEU, Z_MOTEUR, X_MOTEUR])}
+    values["WIRING"] = (ROOT / "site/wiring.js").read_text(encoding="utf-8").replace("export function wiring", "function wiring")
     for key, data in values.items():
         assert page.count("@@" + key + "@@") == 1
         page = page.replace("@@" + key + "@@", data)

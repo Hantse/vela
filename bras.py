@@ -67,17 +67,16 @@ def _longeron():
     pivot = _axe_x(X, 0, hauteur-0.8, largeur)
     pivot = fillet([e for e in pivot.edges() if e.length > 30], 0.55)
     piece += pivot
-    bouche_appui = Pos(X-4, -70.5, Z) * Box(6, 53, 25)
-    bouche_appui = fillet(bouche_appui.edges().filter_by(Axis.X), 9)
-    bouche_appui = fillet(bouche_appui.edges().filter_by(Axis.Y), 1.1)
-    piece += bouche_appui
     piece += _bride(+1)
     for y, diametre in ((0, 8.6), (-21, 4.5), (-40, 4.5)):
         piece -= _axe_x(X, y, diametre, largeur+2)
-    # La sortie s'ouvre côté extérieur, avant les fixations du secteur.
-    canal = _droit(GAINE, Y_JOINT-1, -55)
+    # Keep a solid web behind the two direct M3 screws. The CSI ribbon
+    # leaves the beam before the plate and stays on the moving assembly.
+    for y in (-69, -105):
+        piece -= _axe_x(-140, y, 2.6, 10)
+    canal = _droit(GAINE, Y_JOINT-1, -130)
     piece -= fillet(canal.edges().filter_by(Axis.Y), R_INTERIEUR)
-    bouche = _bloc(X-largeur/2-1, X, -86, -55, Z-GAINE[1]/2, Z+GAINE[1]/2)
+    bouche = _bloc(X-largeur/2-1, X, -180, -133, Z-GAINE[1]/2, Z+GAINE[1]/2)
     bouche = fillet(bouche.edges().filter_by(Axis.X), 3)
     return piece - bouche
 

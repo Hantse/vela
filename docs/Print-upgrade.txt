@@ -1,0 +1,72 @@
+VELA    Printed hardware for an existing 210 mm scanner
+
+Keep the platter, deck and gears. For the printed hardware conversion, print
+16 pieces from the eight files below. Each STL contains one piece. The x2
+and x4 suffixes indicate the number of copies to make. A complete new build
+also uses the 15 main parts, for a total of 31 pieces from 23 STL files.
+
+Moving the Pi onto the arm also requires the new B01 beam, B03 backplate
+and B04 cover. Keep B02. Both archives include RS10, so print four in total.
+https://hantse.github.io/vela/Vela-arm.zip
+
+Copies   File                            Outside diameter x height   Bore
+   2     R02_Palier_M8_x2.stl                 22 x 7 mm             8.2 mm
+   2     RE02_Palier_M5_x2.stl                11 x 5 mm             5.2 mm
+   1     RE04_Entretoise_8.stl               7.5 x 8 mm             5.3 mm
+   1     RE05_Cale_2.stl                       9 x 2 mm             5.3 mm
+   1     RE06_Frein.stl                       26 x 3 mm             8.5 mm
+   1     RE07_Butee.stl                        6 x 12.5 mm          4.2 mm
+   4     RS10_Entretoise_Pi_x4.stl           5.5 x 6 mm             2.9 mm
+   4     RS14_Pied_x4.stl                     14 x 5 mm               -
+
+Print at 100% in millimetres, flat face down and bores vertical. Use firm
+TPU for RE06 and the feet. Start with PETG for the other parts. Keep the
+metal fasteners, locknuts and structural washers.
+
+1. Disconnect power and secure the arm with an independent restraint.
+   The printed plain bushings fit the original 608ZZ and 685ZZ seats.
+   You can keep a working bearing pair with its original hardware. Never
+   combine a ball bearing and a plain bushing on the same axis.
+
+2. Try one bushing of each size first. It should push in snugly by hand
+   and stay put as the screw turns. Check again after seating it. Clear
+   any first-layer lip. Adjust slicer compensation and reprint the small
+   part if the shank binds or the bushing spins in its seat.
+
+3. Platter. Stack R02 and R03 in P03 from the top. Fit the M8 screw from
+   above through P01 and both bushings, then P04 and the locknut below.
+   The smooth shank must reach at least 32 mm from the top of the head.
+
+4. Arm drive. Put RE04 between the two M5 bushings RE02 and RE03 in E03.
+   Face the small gear outwards. From outside in, fit the M5 screw, thin
+   washer, E03 assembly, RE05, E01, S01 and locknut. The smooth shank
+   must extend at least 21 mm below the head. Keep threads off both sets
+   of bushings. Leave 0.1 to 0.2 mm of axial play on each axis. Check
+   full locknut engagement and free movement without preload.
+
+5. Arm pivot. Fit RE06 between E04 and E01. RE07 guides the curved slot
+   on the M4 screw and cannot carry the arm. With the restraint in place
+   and power off, test the pivot brake with the Pi enclosure, boards and
+   wiring fitted and a dummy load matching the camera. Mark the angle
+   and watch for drift as the TPU settles.
+   Check again after the first short movements. Holding torque is unverified.
+   Stop if the arm sags or the drive stalls.
+
+6. Housing. Keep existing M3 inserts in older S01 housings with 4.1 mm
+   holes. New housings have 2.6 mm pilot holes 7 mm deep for M3 x 10 screws.
+   Keep the older housing if its slot accepts the protected motor and DC
+   leads without pinching. Mount RS10 on B03 using four M2.5 x 16 screws
+   with 90-degree countersunk heads flush on the beam side. Fit the Pi,
+   locknuts and 300 mm camera ribbon before installing the HAT.
+   Attach the broad faces of the four feet to the underside with thin
+   double-sided adhesive. Use all combinations of X = +/-66 mm and
+   Y = +/-58 mm from the platter axis. Chamfered edges face the table.
+   Check that all four feet rest evenly on the table.
+
+7. Check rim wobble, gear mesh and cable clearance by hand. Test the
+   empty scanner first, with the arm restrained. Verify the horizontal
+   zero before a scan. Repeat the checks after the first run. Correct
+   any binding or play before starting camera calibration.
+
+Full guide and illustrated manual
+https://github.com/Hantse/vela/blob/master/docs/Montage.md

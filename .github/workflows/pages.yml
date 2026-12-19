@@ -39,7 +39,9 @@ jobs:
           test -s _site/vela-assembly.pdf
           test -s _site/assets/targets.svg
           test -s _site/Vela.zip
-          test "$(find _site/STL -name '*.stl' | wc -l)" -eq 13
+          test -s _site/Vela-arm.zip
+          test -s _site/Vela-bushings.zip
+          test "$(find _site/STL -name '*.stl' | wc -l)" -eq 23
       - uses: actions/upload-pages-artifact@v4
         with:
           path: _site

@@ -15,12 +15,12 @@ document.addEventListener('keydown', e => {
 });
 
 const steps = [
-  ['Test the fit', 'E02 · E03', 'Print the pinion and compound gear first. Check the 5 mm shaft, the 685ZZ bearing seats and the 40.2 mm centre distance. Try PETG at a layer height of 0.16 or 0.20 mm.', 'Transmission.png'],
-  ['Prepare the base', 'S01 · E01', 'Fit four M3 inserts into the housing and attach the feet. Bolt the arm motor to the flange with the shaft facing out. Install the two upper screws. Leave the lower pair for the cover.', 'dessous.png'],
-  ['Build the gearbox', 'E02 · E03 · E04', 'Fit the pinion, both compound gear bearings and the spacer between them. The smaller gear faces outwards and drives the sector gear on the arm. Both stages together give an 18 to 1 reduction.', 'Transmission.png'],
-  ['Fit the arm and brake', 'B01 · B02 · E04 · E05', 'Thread the camera ribbon through the elbow and arm. Support the arm while fitting the pivot and friction washer. With power off, check that the brake holds a dummy load before installing the camera and cover.', 'face.png'],
-  ['Connect the electronics', 'Pi Zero 2 W · HAT 15669', 'Disconnect power. Mount the Pi on its spacers, then fit the Waveshare board. Connect the turntable to M1 and the arm to M2. Leave a slack loop in the ribbon at the pivot, clear of the gears. Check the wiring against the full guide.', 'Implantation.png'],
-  ['Mount the turntable', 'P01 · P02 · P03 · P04 · P05', 'Fit the two 608ZZ bearings and motor to the deck. Assemble the turntable and check rotation by hand. Test with the table empty and the arm supported. Stop at any sign of rubbing.', 'demontage.png']
+  ['Test the fit', 'E02 · E03 · RE02', 'Print the pinion, compound gear and one M5 bushing first. Check the 40.2 mm gear centre distance. The bushing should push snugly into E03 by hand and turn freely on the smooth 5 mm screw shank. Keep threads clear of the bore.', 'Transmission.png'],
+  ['Prepare the base', 'S01 · E01 · RS14 ×4', 'Attach four TPU feet under S01 with double-sided adhesive. The new 2.6 mm pilot holes take M3 screws directly. Keep the inserts in older housings. Fit the arm motor to E01 with the shaft facing out. Leave the lower two screws for the cover.', 'dessous.png'],
+  ['Build the gearbox', 'E02 · E03 · RE02–RE05', 'Fit the pinion. Seat two RE02 bushings in E03 with the 8 mm RE04 spacer between them. Face the small gear outwards. Put the 2 mm RE05 shim between E03 and E01. Set the M5 locknut for 0.1–0.2 mm of axial play. Check both gear stages by hand.', 'Transmission.png'],
+  ['Fit the arm and brake', 'B01 · B02 · E04 · RE06 · RE07', 'Test the 300 mm CSI ribbon path from the 15-pin camera through B02 and B01 to the 22-pin Pi socket. Restrain the arm independently. Fit the firm TPU brake washer and M4 guide sleeve. With power off, test for slip and creep with a dummy load matching the camera and enclosed electronics.', 'face.png'],
+  ['Connect the electronics', 'B03 · B04 · RS10 ×4', 'Disconnect power. Mount B03 outside B01. Fit the Pi on four spacers, connect the camera ribbon and install the HAT. Only the two motor leads (M1 turntable, M2 arm) and DC pair from the rear jack flex at the pivot. Check slack through 0–45° and fit the vented B04 cover.', 'Implantation.png'],
+  ['Mount the turntable', 'P01–P05 · R02 ×2', 'Fit two R02 bushings and the motor to P03. Keep both bushings on the smooth M8 shank. Leave 0.1–0.2 mm of axial play at the locknut. Fasten the deck with four M3 × 10 screws. Turn the empty platter by hand and check for rubbing or wobble before powering up.', 'demontage.png']
 ];
 let step = 0, mode = 0, viewer;
 const stepButtons = steps.map(([name, code, info], i) => {
@@ -63,18 +63,25 @@ switches.forEach((button,i) => button.onclick = () => showMode(i));
 $('#reset').onclick = () => showMode(mode);
 
 const names = {
-  S01:'Housing', P01:'Geared turntable', P02:'Turntable pinion', P03:'Deck',
-  P04:'Bearing collar', P05:'Service plug', E01:'Motor flange', E02:'Arm pinion',
-  E03:'Compound gear', E04:'Sector gear', E05:'Gear cover', B01:'Arm beam', B02:'Camera elbow'
+  S01:'Housing', RS14:'TPU foot',
+  P01:'Geared turntable', P02:'Turntable pinion', P03:'Deck',
+  P04:'Thrust collar', P05:'Service plug', R02:'M8 bushing',
+  E01:'Motor flange', E02:'Arm pinion', E03:'Compound gear', E04:'Sector gear', E05:'Gear cover',
+  RE02:'M5 bushing', RE04:'Gear spacer · 8 mm', RE05:'Shim · 2 mm',
+  RE06:'TPU brake washer', RE07:'M4 stop sleeve',
+  B01:'Arm beam', B02:'Camera elbow', B03:'Pi mounting plate', B04:'Vented Pi cover', RS10:'Pi spacer · 6 mm'
 };
 const files = Object.fromEntries(VELA.parts.map(file => [file.split('_')[0], file]));
 const cards = Object.entries(names).map(([id,name]) => {
   const part = document.createElement('a');
+  const qty = Number(files[id].match(/_x(\d+)\.stl$/i)?.[1] || 1);
+  part.dataset.group = ({R02:'P',RS10:'B',RS14:'S'})[id] || id.replace(/^R/,'')[0];
+  part.dataset.quantity = qty;
   part.className = 'part';
   part.href = 'STL/' + files[id];
   part.download = files[id];
-  part.setAttribute('aria-label', `Download ${id} · ${name} (STL)`);
-  part.innerHTML = `<span class="code">${id}<small>STL</small></span><canvas data-id="${id}" aria-hidden="true" width="440" height="250"></canvas>
+  part.setAttribute('aria-label', `Download ${id} · ${name} (STL). Print ${qty} ${qty === 1 ? 'copy' : 'copies'}.`);
+  part.innerHTML = `<span class="code">${id}<small class="${qty > 1 ? 'copies' : ''}">STL · ×${qty}</small></span><canvas data-id="${id}" aria-hidden="true" width="440" height="250"></canvas>
                   <b>${name} <svg><use href="#dl"/></svg></b>`;
   $('#parts').append(part);
   return part;
@@ -85,12 +92,15 @@ const filters = Object.entries(groups).map(([key,title]) => {
   button.textContent = title;
   button.onclick = () => {
     filters.forEach(b => b.setAttribute('aria-pressed',b === button));
-    let n=0;
+    let n=0, pieces=0;
     for (const card of cards) {
-      card.hidden = !card.querySelector('canvas').dataset.id.startsWith(key);
-      if (!card.hidden) n++;
+      card.hidden = !!key && card.dataset.group !== key;
+      if (!card.hidden) {
+        n++;
+        pieces += Number(card.dataset.quantity);
+      }
     }
-    $('#amount').textContent = n + (n === 1 ? ' part' : ' parts');
+    $('#amount').textContent = `${n} files · ${pieces} pieces`;
   };
   $('.filters').append(button);
   return button;

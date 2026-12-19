@@ -1,8 +1,9 @@
 """Réducteur à deux étages sur la face gauche du scanner, module 1, 20°."""
 from math import cos,sin,pi,atan2,radians
 import build123d as b
+from paliers import FILAMENT, FLEX, ring
 from socle import cx, FIXATIONS, GRIS, ANTHRACITE, ORANGE, Z_MOTEUR
-from plateau import profil, pignon, X_MOTEUR, Z_VIS, bloc, ACIER, ARBRE
+from plateau import profil, pignon, X_MOTEUR, Z_VIS, bloc, ARBRE
 
 PIVOT, MILIEU = 40, 40-70.2
 FACE = -100.5
@@ -83,10 +84,6 @@ def secteur():
                      *(cx(4.5,-132,-118,y,PIVOT) for y in (-21,-40)))
 
 
-def tube(d,di,a,c,z):
-    return cx(d,a,c,0,z).cut(cx(di,a-1,c+1,0,z))
-
-
 def capot():
     """Capot ouvert au passage du secteur. Deux vis traversantes M4 inférieures."""
     def coque(x,xfin,points,rayon):
@@ -117,10 +114,10 @@ def pieces():
         ('E04_Secteur_120D',secteur(),ORANGE),
         ('E05_Capot',capot(),'#344149'),
         ('RE01_Moteur_bras',moteur(),ANTHRACITE),
-        ('RE02_685ZZ_ext',tube(11,5,-129,-124,MILIEU),ACIER),
-        ('RE03_685ZZ_int',tube(11,5,-116,-111,MILIEU),ACIER),
-        ('RE04_Entretoise_8',tube(7,5.1,-124,-116,MILIEU),ACIER),
-        ('RE05_Cale_2',tube(7,5.1,-111,-109,MILIEU),ACIER),
-        ('RE06_Frein',tube(26,8.5,-121,-118,PIVOT),'#9d7160'),
-        ('RE07_Butee',tube(6,4.2,-130.5,-118,PIVOT-R_GUIDE),ACIER),
+        ('RE02_Palier_M5_x2',ring('RE02',-129,-124,z=MILIEU,horizontal=True),FILAMENT),
+        ('RE03_Palier_M5_int',ring('RE03',-116,-111,z=MILIEU,horizontal=True),FILAMENT),
+        ('RE04_Entretoise_8',ring('RE04',-124,-116,z=MILIEU,horizontal=True),FILAMENT),
+        ('RE05_Cale_2',ring('RE05',-111,-109,z=MILIEU,horizontal=True),FILAMENT),
+        ('RE06_Frein',ring('RE06',-121,-118,z=PIVOT,horizontal=True),FLEX),
+        ('RE07_Butee',ring('RE07',-130.5,-118,z=PIVOT-R_GUIDE,horizontal=True),FILAMENT),
     ]

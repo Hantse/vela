@@ -49,7 +49,7 @@
     </section>
     <div class="viewer">
       <div id="viewport">
-        <img id="fallback" src="assets/cover.webp" alt="Vela with its ivory turntable and camera on an angled arm">
+        <img id="fallback" src="assets/cover.webp" alt="Vela with its ivory turntable, camera and Raspberry Pi mounted on the arm">
         <canvas id="model" hidden aria-label="Vela 3D model. Drag to rotate."></canvas>
         <div class="hint"><svg><use href="#turn"/></svg><span>3D view</span></div>
         <button id="reset" title="Reset view" aria-label="Reset view"><svg><use href="#fit"/></svg></button>
@@ -68,7 +68,7 @@
     <div><dt>Turntable diameter</dt><dd>210 <span>mm</span></dd></div>
     <div><dt>Arm elevation</dt><dd>0 – 45<span>°</span></dd></div>
     <div><dt>Autofocus camera</dt><dd>16 <span>MP</span></dd></div>
-    <div><dt>Printable parts</dt><dd>13</dd></div>
+    <div><dt>Printed pieces</dt><dd>31</dd></div>
   </dl>
   <section id="montage" class="wrap chapter">
     <div class="eyebrow"><em></em>01 &nbsp; / &nbsp; Assembly</div>
@@ -101,10 +101,22 @@
         <h2>Printable parts<span>.</span></h2>
         <a class="btn" download href="Vela.zip">Print kit <small>ZIP</small> <svg><use href="#dl"/></svg></a>
       </div>
-      <p class="notice">All 13 parts fit individually on a 256 × 256 mm print bed. Print at 100% scale and check supports in your slicer.</p>
+      <p class="notice">Print 31 pieces from 23 STL files at 100% scale. Each piece fits on a 256 × 256 mm bed. Check the copy count on each card. Use firm TPU for the brake washer and TPU for the feet.</p>
+      <div class="upgrades">
+        <div class="retrofit">
+          <strong>Move the Pi onto the arm</strong>
+          <p>For the shorter 300 mm CSI ribbon, reprint B01 and add the B03 mounting plate and B04 vented cover. Keep B02 and reuse S01 if its side slot clears the protected wire bundle. The kit includes instructions and the RS10 spacer file. You need four spacers in total.</p>
+          <a class="inline" download href="Vela-arm.zip">Arm conversion kit <small>ZIP</small> <svg><use href="#dl"/></svg></a>
+        </div>
+        <div class="retrofit">
+          <strong>Print the small hardware</strong>
+          <p>Keep the turntable, gears and any M3 inserts in the earlier base. The kit includes instructions and eight STL files for 16 pieces, including the bushings, spacers, brake washer, stop sleeve and feet. Both kits share RS10.</p>
+          <a class="inline" download href="Vela-bushings.zip">Small parts kit <small>ZIP</small> <svg><use href="#dl"/></svg></a>
+        </div>
+      </div>
       <div class="catalog">
         <div class="filters" role="group" aria-label="Filter parts by assembly"></div>
-        <output id="amount"></output>
+        <output id="amount" aria-live="polite"></output>
       </div>
       <div id="parts"></div>
       <div class="resources">
@@ -177,7 +189,7 @@
         </article>
         <article>
           <h3>3D printing</h3>
-          <p>Download the 13 printable parts together. Check the fit of the gears and bearings on a test print first.</p>
+          <p>Download all 23 STL files. Test the fit of the printed bushings on the smooth M5 and M8 shanks first.</p>
           <a href="https://github.com/Hantse/vela/releases/latest/download/vela-stl.zip">All STL files <small>ZIP</small><svg><use href="#dl"/></svg></a>
           <a href="#pieces">Individual parts and guides <svg><use href="#out"/></svg></a>
         </article>

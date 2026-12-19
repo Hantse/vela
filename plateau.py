@@ -5,6 +5,7 @@ Les cotes de l'arbre et du pilote moteur restent à vérifier sur l'exemplaire.
 """
 from math import acos, cos, pi, radians, sin, sqrt, tan
 import build123d as b
+from paliers import FILAMENT, ring
 
 DIAMETRE = 210.0
 EPAISSEUR = 6.0
@@ -85,7 +86,7 @@ def plateau():
     disque = disque.chamfer(CHANFREIN, None, disque.edges().group_by(b.Axis.Z)[-1])
     vide = cyl(DIAMETRE - 2 * JUPE_PAROI, JUPE_BAS - 1, -EPAISSEUR)
     disque = disque.cut(vide, gorge, passage_outil, epaulement)
-    # Une petite portée centrale appuie seulement sur la bague intérieure.
+    # Une petite portée centrale glisse sur la face du palier supérieur.
     disque = disque.fuse(roue(DENTS_ROUE, ROUE_BAS, -EPAISSEUR),
                          cyl(11.8, CHASSIS_HAUT, ROUE_BAS))
     return disque.cut(cyl(8.3, CHASSIS_HAUT - 1, 1),
@@ -123,7 +124,7 @@ def platine():
     plaque = plaque.fuse(cyl(32, -34, CHASSIS_BAS),
                          bloc(X_MOTEUR, 0, TAILLE_MOTEUR, TAILLE_MOTEUR,
                               FACE_MOTEUR, CHASSIS_BAS))
-    # Deux 608 juxtaposés par le haut, butée sur la bague extérieure du bas.
+    # Deux bagues lisses de 7 mm empilées, logement Ø22,1 conservé.
     outils = [cyl(ALESAGE_608, -32, CHASSIS_HAUT + 1), cyl(18, -35, -31),
               cyl(22.5, FACE_MOTEUR - 1, CHASSIS_HAUT + 1, X_MOTEUR)]
     for x, y in trous_moteur():
@@ -163,8 +164,8 @@ def pieces():
         ("P04_Bague_appui", cyl(11.8, -35, -32).cut(cyl(8.3, -36, -31)), "#ed9045"),
         ("P05_Bouchon", bouchon(), "#ede9df"),
         ("R01_Moteur_plateau", moteur(), "#303946"),
-        ("R02_608_haut", cyl(22, -25, -18).cut(cyl(8, -26, -17)), ACIER),
-        ("R03_608_bas", cyl(22, -32, -25).cut(cyl(8, -33, -24)), ACIER),
+        ("R02_Palier_M8_x2", ring("R02",-25,-18), FILAMENT),
+        ("R03_Palier_M8_bas", ring("R03",-32,-25), FILAMENT),
         ("R04_Axe_M8", axe(), ACIER),
         ("R05_Ecrou_M8", ecrou_frein(), ACIER),
     ]

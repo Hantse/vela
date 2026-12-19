@@ -2,7 +2,7 @@
 
 ## Hardware
 
-The original hardware designs, fabrication documentation, parametric sources (Scanner.py, socle.py, plateau.py, elevation.py, bras.py and marque.py), Vela SVG drawings, printed targets, bill of materials, exported geometry and views of the model are licensed under [CERN-OHL-S-2.0](LICENSES/CERN-OHL-S-2.0.txt).
+The original hardware designs, fabrication documentation, parametric sources (Scanner.py, socle.py, plateau.py, elevation.py, bras.py, boitier_pi.py, paliers.py and marque.py), Vela SVG drawings, printed targets, bill of materials, exported geometry and views of the model are licensed under [CERN-OHL-S-2.0](LICENSES/CERN-OHL-S-2.0.txt).
 
 Copyright © 2026 Vela contributors.
 

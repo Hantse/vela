@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Géométrie du scanner sous CERN-OHL-S-2.0. Trois vues et treize miniatures
+// Géométrie du scanner sous CERN-OHL-S-2.0. Les vues et les miniatures
 // partagent un seul contexte WebGL, utilisé à la demande uniquement.
 import * as T from './assets/three.module.min.js';
 import {OrbitControls} from './assets/OrbitControls.js';
+import {wiring} from './wiring.js';
 
 export async function load(canvas, stepCanvas, thumbnails) {
   const renderer = new T.WebGLRenderer({antialias:true, alpha:true});
@@ -29,6 +30,9 @@ export async function load(canvas, stepCanvas, thumbnails) {
   scene.add(sun,rim,new T.HemisphereLight(0xfffcf4,0xb8c3ce,1.9));
 
   const [pivot,center,lower,motor] = VELA.axes;
+  const compound = ['E03','RE02','RE03'];
+  const piStack = ['RS01','RS02','RS03','RS04','RS10','RS11','RS12','RS13'];
+  const arm = ['B01','B02','B03','B04','RB01',...piStack];
   const meshes = VELA.model.map(({name,color,xyz,indices}) => {
     const id = name.split('_')[0];
     const g = new T.BufferGeometry();
@@ -40,13 +44,21 @@ export async function load(canvas, stepCanvas, thumbnails) {
     m.receiveShadow = true;
     if (id === 'RS04') Object.assign(m.material,{transparent:true,opacity:.32,depthWrite:false});
     m.name = id;
-    if (['B01','B02','RB01','E04'].includes(id)) m.position.z = pivot;
-    if (id === 'E03') m.position.z = center;
-    if (id === 'E02') m.position.z = lower;
+    if (id === 'E04' || arm.includes(id)) {
+      m.position.z = pivot;
+      m.userData.ratio = -1;
+    } else if (compound.includes(id)) {
+      m.position.z = center;
+      m.userData.ratio = 6;
+    } else if (id === 'E02') {
+      m.position.z = lower;
+      m.userData.ratio = -18;
+    } else m.userData.ratio = 0;
     g.translate(...m.position.clone().negate().toArray());
     scene.add(m);
     return m;
   });
+  const cables=wiring(T,scene,pivot);
   const mask = document.createElement('canvas');
   mask.width=mask.height=256;
   const pen=mask.getContext('2d');
@@ -58,21 +70,21 @@ export async function load(canvas, stepCanvas, thumbnails) {
   pen.fillRect(0,0,256,256);
   const floor = new T.Mesh(new T.PlaneGeometry(342,342),
     new T.MeshBasicMaterial({map:new T.CanvasTexture(mask),transparent:true,depthWrite:false}));
-  floor.position.z = -100.4;
+  floor.position.z = Math.min(...meshes.map(m=>new T.Box3().setFromObject(m).min.z)) - .4;
   scene.add(floor);
 
   const views = [
     [()=>true,[1.05,-1.04,.7],36],
-    [id=>!['P01','P05','E05','B01','B02','RB01'].includes(id),[-2,-.69,.75],19],
-    [id=>id.startsWith('RS') || ['S01','R01','E01','RE01'].includes(id),[.7,-.6,2.6],0]
+    [id=>!['P01','P05','E05',...arm].includes(id),[-2,-.69,.75],19],
+    [id=>['B01','B03',...piStack].includes(id) && id!=='RS04',[-1,.85,.58],18]
   ];
   const guides = [
-    [id=>['E02','E03'].includes(id),[-1,-.56,.54],0],
-    [id=>['E01','S01','RE01'].includes(id),[-1.3,-1.3,1.4],0],
-    [id=>/^E0[1-4]$/.test(id),[-2,-.5,.44],10],
+    [id=>id==='E02' || compound.includes(id),[-1,-.56,.54],0],
+    [id=>['E01','S01','RE01'].includes(id) || /^RS1[4-7]$/.test(id),[-1.3,-1.3,-1.4],0],
+    [id=>/^E0[1-4]$|^RE0[2-5]$/.test(id),[-2,-.5,.44],10],
     [id=>['E01','E04','RE06','RE07','B01','B02','RB01'].includes(id),[-1.34,.73,1.08],18],
     views[2],
-    [id=>id.startsWith('P') || id==='S01',[1.1,-.8,1.35],0]
+    [id=>id.startsWith('P') || /^R0[1-5]$/.test(id) || id==='S01',[1.1,-.8,1.35],0]
   ];
   function frame([visible,vector,degrees],c,aspect,space) {
     const box=new T.Box3(), direction=new T.Vector3(...vector).normalize();
@@ -82,8 +94,7 @@ export async function load(canvas, stepCanvas, thumbnails) {
       const id=mesh.name;
       mesh.visible=visible(id);
       if (!mesh.visible) continue;
-      const multiplier=id==='E02'?-18:id==='E03'?6:['B01','B02','RB01','E04'].includes(id)?-1:0;
-      mesh.rotation.x=degrees*multiplier*Math.PI/180;
+      mesh.rotation.x=degrees*mesh.userData.ratio*Math.PI/180;
       mesh.updateMatrixWorld(true);
       const positions=mesh.geometry.attributes.position;
       for(let j=0;j<positions.count;j++) {
@@ -119,10 +130,11 @@ export async function load(canvas, stepCanvas, thumbnails) {
       for(const m of meshes) {
         const id=m.name;
         m.visible=visible(id);
-        const ratio=id==='E02'?-18:id==='E03'?6:['B01','B02','RB01','E04'].includes(id)?-1:0;
-        m.rotation.x=angle*ratio*Math.PI/180;
+        m.rotation.x=angle*m.userData.ratio*Math.PI/180;
       }
     }
+    const active=setup || views[mode];
+    cables(interactive ? mode : (active===views[2] ? 2 : -1),active[2]);
     renderer.render(scene,c);
     const ctx=destination.getContext('2d');
     ctx.clearRect(0,0,w,h);
@@ -146,7 +158,8 @@ export async function load(canvas, stepCanvas, thumbnails) {
   const once=new IntersectionObserver(entries=>{
     for (const {target,isIntersecting} of entries) if(isIntersecting) {
       const key=target.dataset.id;
-      const vector=key[0]==='E'?[-1.8,-.7,.7]:key==='B01'?[2,-1,.7]:[.4,-1,.85];
+      const vector=/^R?E/.test(key) || ['B01','B03','B04','RS10'].includes(key)
+        ? [-1.8,-.7,.7] : [.4,-1,.85];
       paint(target,[id=>id===key,vector,0]);
       once.unobserve(target);
     }

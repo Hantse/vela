@@ -4,6 +4,8 @@
 
 Use page 2 to calibrate the camera. Use page 1 to set the scale of a reconstruction. A scan without the disc can still produce a mesh, but its units are arbitrary. Both targets work with the existing Ø210 mm turntable.
 
+After fitting the printed bushings or moving the Pi onto the arm, check [platter runout and gear mesh](Plateau.md) and [arm stability under load](Montage.md#4-arm-and-friction-brake). Check the image with the 300 mm ribbon latched and the Pi cover closed. Correct any binding, wobble or drift before scanning. Camera calibration cannot compensate for mechanical movement.
+
 ![Disc and camera target](../site/assets/targets.svg)
 
 ## 1. Prepare the board
@@ -67,7 +69,7 @@ The worker checks chord ratios and marker sizes before scaling vertex coordinate
 
 ## 5. Run an automatic cube check
 
-Download the [50 mm test cube](vela-check-cube-50mm.stl) here or from **Calibration** on the Pi. The app includes the STL and the PDF for offline use. The cube is separate from the 13 scanner parts.
+Download the [50 mm test cube](vela-check-cube-50mm.stl) here or from **Calibration** on the Pi. The app includes the STL and the PDF for offline use. The cube is separate from the scanner’s STL set.
 
 1. Install matching Pi and PC releases with cube support. Set up the metric worker, complete the camera calibration and enable the measured reference disc. The check requires a real camera and a configured node.
 2. Print the cube at 100% in matte filament. Add a different pattern of small contrasting dots to each face. Avoid a glossy or featureless finish.

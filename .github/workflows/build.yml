@@ -65,6 +65,7 @@ jobs:
           python controle_bras.py
           python Scanner.py
           python impression.py
+          python controle_paliers.py
           python visite.py
           python docs/assembly_guide.py
           test -s docs/vela-assembly.pdf

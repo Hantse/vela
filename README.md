@@ -19,7 +19,8 @@ Build a photogrammetry scanner with a Raspberry Pi Zero 2 W and a 3D printer. Th
 |---|---|
 | Existing Raspberry Pi OS installation | [64-bit arm64](https://github.com/Hantse/vela/releases/latest/download/scanner-pi-arm64.tar.gz) · [32-bit armhf](https://github.com/Hantse/vela/releases/latest/download/scanner-pi-armhf.tar.gz) |
 | PC reconstruction node and CLI | [Windows x64](https://github.com/Hantse/vela/releases/latest/download/vela-node-windows-x64.zip) · [Linux x64](https://github.com/Hantse/vela/releases/latest/download/vela-node-linux-x64.zip) |
-| Fabrication | [13 STL files and mechanical sources](https://github.com/Hantse/vela/releases/latest/download/vela-stl.zip) · [Bill of materials](Nomenclature.csv) · [STEP assembly](Scanner.step) |
+| Fabrication | [23 STL files and mechanical sources](https://github.com/Hantse/vela/releases/latest/download/vela-stl.zip) · [Bill of materials](Nomenclature.csv) · [STEP assembly](Scanner.step) |
+| Existing Vela build | [Arm-mounted Pi kit](https://hantse.github.io/vela/Vela-arm.zip) · [Printed bushings and spacers](https://hantse.github.io/vela/Vela-bushings.zip) · [Print quantities and dimensions](docs/Montage.md#print-list) |
 | Calibration | [A4 marker disc and chessboard](https://hantse.github.io/vela/vela-targets-a4.pdf) · [50 mm check cube](docs/vela-check-cube-50mm.stl) · [Automatic XYZ check](docs/Calibration.md#5-run-an-automatic-cube-check) |
 
 Use the same [release](https://github.com/Hantse/vela/releases) for the node and Pi. Check the [SHA-256 hashes](https://github.com/Hantse/vela/releases/latest/download/SHA256SUMS.txt) before installation.
@@ -27,7 +28,7 @@ Use the same [release](https://github.com/Hantse/vela/releases) for the node and
 ## Build and scan
 
 1. **Check the parts.** Open the [interactive model](https://hantse.github.io/vela/Visite.html) or download [Visite.html](Visite.html) for offline use. Inspect the [drive](docs/Transmission.png), [electronics](docs/Implantation.png), [exploded assembly](docs/demontage.png), [top](docs/plan.png), [front](docs/face.png) and [underside](docs/dessous.png). Purchased components use simplified envelopes. Check the fasteners, connectors and cable path against the actual parts.
-2. **Print and assemble.** Use the [illustrated assembly PDF](docs/vela-assembly.pdf) and follow the [build sequence](docs/Montage.md), [turntable guide](docs/Plateau.md) and [camera arm guide](docs/Bras.md). The [Vela engraving](docs/Logo.md) is built into S01. An earlier unmarked Vela housing still fits.
+2. **Print and assemble.** Use the [illustrated assembly PDF](docs/vela-assembly.pdf) and follow the [build sequence](docs/Montage.md), [turntable guide](docs/Plateau.md) and [camera arm guide](docs/Bras.md). The [Vela engraving](docs/Logo.md) is built into S01. Check the 300 mm ribbon path with a paper strip before fitting the camera.
 3. **Install the [Pi kit](docs/Raspberry-Pi.md).** The Rust API serves the Blazor WebAssembly scan app locally. Use SSH or private Tailscale access. Open **Calibration** and follow the [automatic calibration guide](docs/Calibration.md). Check camera output, direction of travel and brake retention before enabling motion. Support the arm and set it level by hand before each scan.
 4. **Capture a series.** In the [French-language scan app](logiciel/LIRE-MOI.md), choose Low, Medium, High or Very High for 16, 24, 120 or 648 photos. The app estimates remaining time. Preview can build a rough silhouette model after the first rotation.
 5. **Reconstruct.** Connect the [PC node](docs/Noeud.md) with COLMAP and CUDA. Select **Reconstruire** in scan history, follow progress and download the PLY. For offline processing use the [standalone CLI](reconstruction/README.md).
@@ -37,16 +38,22 @@ The public site serves build files and guides. The private scan app, photos and 
 
 ## Hardware
 
+The Pi Zero 2 W and HAT ride on the arm with the camera. The **300 mm CSI ribbon** stays on the arm. Only the two motor leads and the low-voltage DC pair flex at the pivot.
+
+A complete scanner takes **31 pieces from 23 STL files**. Vela uses replaceable printed plain bushings on smooth M5 and M8 shanks. Print the spacers, stop sleeve, brake washer and feet too. Use metal screws, nuts and load-spreading washers.
+
+**Already printed the 210 mm Vela platter?** Keep the platter, deck, gears and B02 camera elbow. To move the Pi onto the arm, [print the revised B01 beam, B03 backplate and B04 cover](https://hantse.github.io/vela/Vela-arm.zip). Both upgrade kits include RS10. Print four standoffs in total or reuse yours. Keep an older S01 and its M3 inserts if the protected wire bundle fits the side opening without pinching.
+
 | Assembly | Specification |
 |---|---|
-| Turntable | Ø210 mm, 20/120 printed gears and two 608ZZ bearings |
+| Turntable | Ø210 mm, 20/120 printed gears and two printed M8 bushings |
 | Housing | Ø204 mm with a flat side. Turntable surface 100 mm above the base, excluding feet |
-| Elevation | 0–45°, two stages of 20/60 and 20/120, mechanical stop and friction brake |
+| Elevation | 0–45°, two stages of 20/60 and 20/120, two printed M5 bushings, stop sleeve and friction brake |
 | Camera | Arducam IMX519 in B0371 ABS housing, portrait orientation, hollow arm, pivot 40 mm above the turntable |
-| Controller | Pi Zero 2 W with [Waveshare Stepper Motor HAT 15669](https://www.waveshare.com/product/raspberry-pi/stepper-motor-hat.htm) and two DRV8825 drivers |
+| Controller | Arm-mounted Pi Zero 2 W with [Waveshare Stepper Motor HAT 15669](https://www.waveshare.com/product/raspberry-pi/stepper-motor-hat.htm) and two DRV8825 drivers |
 | Print bed | Each part fits a 256 × 256 mm bed. Largest nominal dimension 213 mm |
 
-Keep the brake engaged when power is off. The travel stop alone cannot hold the arm. Keep hands and cables clear of the sector gear opening. Supervise the prototype during operation.
+Use an independent restraint to catch the arm. With power off, [test the brake](docs/Montage.md#4-arm-and-friction-brake) under the weight of the complete Pi enclosure, boards, wiring and a dummy camera load. Watch for drift over time. The travel stop alone cannot hold the arm. Keep hands and cables clear of the sector gear opening. Supervise the prototype during operation.
 
 ## Regenerate and verify the design
 
@@ -60,12 +67,13 @@ python controle.py
 python controle_plateau.py
 python controle_bras.py
 python impression.py
+python controle_paliers.py
 python visite.py
 ```
 
-Dimensions are in millimetres with Z up and the origin at the centre of the turntable surface. The source files are `plateau.py`, `socle.py`, `elevation.py` and `bras.py`. The R prefix denotes purchased parts and clearance models. Inspect supports and overhangs in your slicer.
+Dimensions are in millimetres with Z up and the origin at the centre of the turntable surface. The main assemblies are defined in `plateau.py`, `socle.py`, `elevation.py`, `bras.py` and `boitier_pi.py`. The [print list](docs/Montage.md#print-list) maps repeated instances in the STEP model to a single STL. Inspect supports and overhangs in your slicer.
 
-- The assembly has 34 solids. The stationary model check covers 58 pairs with overlapping bounds and found no interference above 0.001 mm³. All 13 STLs were verified as closed volumes.
+- The assembly contains 40 solids. The stationary check tests pairs with overlapping bounds for interference above 0.001 mm³. Check the printed bushing fits and axial play on the actual hardware.
 - Gear checks cover 361 positions across one tooth pitch and 1,801 positions across the arm sweep. The theoretical minimum flank clearance is about 0.136 mm and the clearance to the cover is 2.44 mm. Measure actual print tolerances.
 - [Camera and scale tests](reconstruction/test_metric.py) project the printable PDF through known virtual cameras. Their errors do not establish the accuracy of a physical scanner.
 

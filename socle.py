@@ -1,6 +1,7 @@
 """Vela. Corps fixe et enveloppes d'électronique, mm, Z vers le haut."""
 from math import sqrt
 import build123d as b
+from paliers import FEET, PAD, foot
 from marque import graver
 from plateau import bloc, cyl, R_VIS
 
@@ -8,11 +9,9 @@ GRIS, ANTHRACITE, ORANGE = "#37434a", "#273238", "#e47b45"
 R_EXTERIEUR, R_INTERIEUR = 102, 99
 BAS, FOND, DESSUS = -100, -96, -24
 PAN = -93
+PILOT_M3 = 2.6  # Direct M3 thread. Use 4.1 only with the original heat-set inserts.
 Z_MOTEUR = 40 - 70.2 - 40.2
 FIXATIONS = [(y, z) for y in (-31,31) for z in (-37,-81)]
-# Pi et HAT tête-bêche par rapport au dessin du constructeur, CSI vers -X.
-TROUS_PI = [(x,y) for x in (-29,29) for y in (-24.5,-1.5)]
-TROUS_HAT = [(x,y) for x in (-29,29) for y in (-24.5,24.5)]
 
 
 def cx(d,a,c,y,z):
@@ -32,9 +31,11 @@ def boitier():
     trous = [cx(4.5,-96,-85,y,z) for y,z in FIXATIONS]
     trous += [cx(5.5,-95,-86,0,40-70.2)]
     trous += [bloc(PAN,0,22,45,Z_MOTEUR-22.5,Z_MOTEUR+22.5)]
-    # Entrée CC sur la face arrière et fenêtre de la nappe côté bras.
+    # Fixed DC jack and radial opening for both motor leads and DC pair.
+    port = bloc(100,0,14,16,-86,-64)
+    port = port.fillet(2.5,port.edges().filter_by(b.Axis.X))
     trous += [b.Solid.make_cylinder(6.3,18,b.Plane(origin=(0,92,-76),z_dir=(0,1,0))),
-              bloc(-82,-54,29,6,-85,-65)]
+              b.Rot(0,0,212.75)*port]
     # Joint creux au couvercle et une seule bande d'évents oblongs.
     trous.append(cyl(208,-29,-26.8).cut(cyl(202,-30,-26)))
     event=bloc(101,0,12,3.8,-73,-50)
@@ -45,29 +46,13 @@ def boitier():
     for x in (-v,v):
         for y in (-v,v):
             corps = corps.fuse(cyl(12,FOND,DESSUS,x,y))
-            trous.append(cyl(4.1,-31,DESSUS+1,x,y))
-    # Entretoises métalliques du Pi vissées depuis le dessous.
-    trous.extend(cyl(2.9,BAS-1,FOND+1,x,y) for x,y in TROUS_PI)
+            trous.append(cyl(PILOT_M3,DESSUS-7,DESSUS+1,x,y))
     return graver(corps.cut(*trous),R_EXTERIEUR)
 
 
-def electronique():
-    carte = bloc(0,-13,65,30,-90,-88.4).cut(
-        *(cyl(2.75,-91,-88,x,y) for x,y in TROUS_PI))
-    hat = bloc(0,0,65,56,-76,-74.4).cut(
-        *(cyl(3,-77,-74,x,y) for x,y in TROUS_HAT))
-    # Enveloppe indicative des connecteurs et composants, hors fils.
-    retour = [
-        ('RS01_Pi_Zero_2_W',carte,'#347761'),
-        ('RS02_GPIO_2x20',bloc(0,-24.5,51,5.1,-88.4,-76),ANTHRACITE),
-        ('RS03_Waveshare_HAT',hat,'#315989'),
-        ('RS04_Reserve_composants',bloc(0,0,55,49,-74.4,-56),'#66859b'),
-    ]
-    for i,(x,y) in enumerate(TROUS_PI):
-        t = cyl(5,FOND,-90,x,y).cut(cyl(2.5,FOND-1,-89,x,y))
-        retour.append((f'RS1{i}_Entretoise_Pi',t,'#b09f7d'))
-    return retour
-
-
 def pieces():
-    return [('S01_Cuve',boitier(),ANTHRACITE)] + electronique()
+    retour = [('S01_Cuve',boitier(),ANTHRACITE)]
+    for i,(x,y) in enumerate(FEET):
+        nom=f'RS{14+i}_Pied'+('_x4' if i==0 else '')
+        retour.append((nom,foot(x,y,BAS),PAD))
+    return retour
