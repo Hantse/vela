@@ -22,7 +22,8 @@ record Failure(string Error);
 record PublishingState(bool Enabled, bool Configured);
 record PublishingCredentials(string ClientId, string ApiKey);
 record ChangePublishingCredentials(PublishingCredentials? Credentials);
-record PublishingSubmission(string Title, string Description, string Category, string[] Tags, string License, bool Consent);
+record PublishingSubmission(string Title, string Description, string Manufacturer, string Model, string Revision,
+    string Category, string[] Tags, string License, bool Consent);
 record PublishingReceipt(string Id, string Status);
 
 

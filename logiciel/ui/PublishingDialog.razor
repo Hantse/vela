@@ -62,6 +62,18 @@
                     <label>Description
                         <textarea maxlength="1600" rows="3" @bind="description"></textarea>
                     </label>
+                    <details>
+                        <summary>Référence exacte du matériel (facultatif)</summary>
+                        <label>Fabricant
+                            <input maxlength="80" @bind="manufacturer" />
+                        </label>
+                        <label>Modèle
+                            <input maxlength="80" @bind="model" />
+                        </label>
+                        <label>Révision
+                            <input maxlength="60" @bind="revision" />
+                        </label>
+                    </details>
                     <label>Catégorie
                         <input maxlength="48" placeholder="Par ex. Électronique" @bind="category" />
                     </label>
@@ -106,7 +118,7 @@
     PublishingState state = new(false, false);
     PublishingReceipt? receipt;
     string adminCode = "", clientId = "", apiKey = "", title = "", description = "", category = "",
-        tagsText = "", license = "", message = "";
+        manufacturer = "", model = "", revision = "", tagsText = "", license = "", message = "";
     bool consent;
 
     async Task Open()
@@ -204,7 +216,8 @@
             request.Headers.Add("X-Scanner", "1");
             request.Headers.Add("X-Vela-Publish-Admin", adminCode);
             request.Content = JsonContent.Create(
-                new PublishingSubmission(title.Trim(), description.Trim(), category.Trim(), tags, license, consent),
+                new PublishingSubmission(title.Trim(), description.Trim(), manufacturer.Trim(), model.Trim(),
+                    revision.Trim(), category.Trim(), tags, license, consent),
                 Api.Default.PublishingSubmission);
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(200));
             using var upload = new HttpClient { BaseAddress = Http.BaseAddress, Timeout = TimeSpan.FromSeconds(200) };

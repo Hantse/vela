@@ -237,7 +237,9 @@ révoque aussi la clé depuis VelaScan si elle a été perdue ou partagée.
 
 Après une reconstruction réelle à l’échelle millimétrique (hors cube de contrôle),
 clique sur **Publier sur VelaScan** dans l’historique. Choisis titre, catégorie,
-licence et éventuellement description et tags. Le bouton **Envoyer pour validation**
+licence et éventuellement description et tags. Pour une carte ou une pièce précise, renseigne
+le fabricant, le modèle et la révision réels dans **Référence exacte du matériel**.
+Le bouton **Envoyer pour validation**
 transfère uniquement le maillage PLY (50 Mio max) à VelaScan. Il ne rend pas le
 scan public directement. Les scans locaux continuent à fonctionner sans compte,
 sans clé et sans connexion internet.

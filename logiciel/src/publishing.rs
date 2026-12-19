@@ -41,6 +41,12 @@ struct ChangeCredentials {
 struct Submission {
     title: String,
     description: String,
+    #[serde(default)]
+    manufacturer: String,
+    #[serde(default)]
+    model: String,
+    #[serde(default)]
+    revision: String,
     category: String,
     tags: Vec<String>,
     license: String,
@@ -169,6 +175,11 @@ fn valid_text(value: &str, max: usize, allow_empty: bool) -> bool {
         && !value.chars().any(|c| c.is_control() && !matches!(c, '\r' | '\n' | '\t'))
 }
 
+fn valid_identity(value: &str, max: usize) -> bool {
+    let value = value.trim();
+    value.encode_utf16().count() <= max && !value.chars().any(char::is_control)
+}
+
 // Values go to curl via stdin, not arguments, environment variables, logs, or a temporary file.
 // Quoting follows curl's config syntax. form-string prevents @file expansion for metadata.
 fn option(config: &mut Vec<u8>, name: &str, value: &str) {
@@ -188,6 +199,15 @@ fn curl_config(credentials: &Credentials, scan: &Submission) -> Vec<u8> {
         ("unit", "mm"), ("consent", "true"),
     ] {
         option(&mut config, "form-string", &format!("{name}={value}"));
+    }
+    for (name, value) in [
+        ("manufacturer", scan.manufacturer.trim()),
+        ("model", scan.model.trim()),
+        ("revision", scan.revision.trim()),
+    ] {
+        if !value.is_empty() {
+            option(&mut config, "form-string", &format!("{name}={value}"));
+        }
     }
     for tag in &scan.tags {
         option(&mut config, "form-string", &format!("tags={tag}"));
@@ -251,6 +271,8 @@ async fn publish(
     scan.category = scan.category.trim().into();
     if !scan.consent || !valid_text(&scan.title, 100, false)
         || !valid_text(&scan.category, 48, false) || !valid_text(&scan.description, 1600, true)
+        || !valid_identity(&scan.manufacturer, 80) || !valid_identity(&scan.model, 80)
+        || !valid_identity(&scan.revision, 60)
         || !matches!(scan.license.as_str(), "CC0-1.0" | "CC-BY-4.0" | "CC-BY-SA-4.0")
         || scan.tags.len() > 8 || !scan.tags.iter().all(|tag| valid_text(tag, 32, false))
     { return Err(error(Code::BAD_REQUEST, "Vérifie les champs et l’autorisation de publication.")); }
@@ -287,6 +309,7 @@ mod tests {
         let credentials = Credentials { client_id: "id-1".into(), api_key: "key_1".into() };
         let scan = Submission {
             title: "title".into(), description: "@secret\nform = evil".into(), category: "electronics".into(),
+            manufacturer: String::new(), model: String::new(), revision: String::new(),
             tags: vec!["uno".into(), "\"dos".into()], license: "CC0-1.0".into(), consent: true,
         };
         let config = String::from_utf8(curl_config(&credentials, &scan)).unwrap();
@@ -295,6 +318,31 @@ mod tests {
         assert!(config.contains("\nform-string = \"tags=uno\"\nform-string = \"tags=\\\"dos\"\n"));
         assert!(config.contains("\nform-string = \"unit=mm\"\n"));
         assert!(!config.contains("location"));
+    }
+
+    #[test]
+    fn exact_scan_identity_is_optional_and_preserves_distinct_revisions() {
+        let credentials = Credentials { client_id: "id".into(), api_key: "key".into() };
+        let mut scan: Submission = serde_json::from_value(serde_json::json!({
+            "title": "Dev board", "description": "", "category": "electronics",
+            "tags": [], "license": "CC0-1.0", "consent": true
+        })).unwrap();
+        let unset = String::from_utf8(curl_config(&credentials, &scan)).unwrap();
+        for field in ["manufacturer=", "model=", "revision="] {
+            assert!(!unset.contains(field));
+        }
+        scan.manufacturer = " Espressif ".into();
+        scan.model = "ESP32-S3-DevKitC-1".into();
+        for revision in ["v1.0", "v1.1"] {
+            scan.revision = revision.into();
+            let config = String::from_utf8(curl_config(&credentials, &scan)).unwrap();
+            assert!(config.contains("manufacturer=Espressif"));
+            assert!(config.contains("model=ESP32-S3-DevKitC-1"));
+            assert!(config.contains(&format!("revision={revision}")));
+        }
+        assert!(valid_identity(&"a".repeat(60), 60));
+        assert!(!valid_identity(&"a".repeat(61), 60));
+        assert!(!valid_identity("v1\nv2", 60));
     }
 
     #[test]
