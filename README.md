@@ -33,7 +33,7 @@ Use the same [release](https://github.com/Hantse/vela/releases) for the node and
 5. **Reconstruct.** Connect the [PC node](docs/Noeud.md) with COLMAP and CUDA. Select **Reconstruire** in scan history, follow progress and download the PLY. For offline processing use the [standalone CLI](reconstruction/README.md).
 6. **For metric output**, complete [camera calibration](docs/Calibration.md) before the scan. Use the printed marker disc, check its actual size and request millimetres. The optional OpenCV worker runs on the PC. An unscaled mesh has arbitrary units.
 
-The public site serves build files and guides. The private scan app, photos and results stay on the Pi and the connected PC.
+The public project site serves build files and guides. The private scan app, photos and results stay on the Pi and the connected PC unless you explicitly submit a reconstructed PLY to [VelaScan](https://velascan.online/). Photos are never included in that submission. See the [scan app guide](logiciel/LIRE-MOI.md) for opt-in setup.
 
 ## Hardware
 

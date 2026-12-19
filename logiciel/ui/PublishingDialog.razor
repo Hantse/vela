@@ -1,0 +1,230 @@
+@using System.Net
+@using System.Net.Http.Json
+@inject HttpClient Http
+@inject Microsoft.JSInterop.IJSRuntime JS
+@using Microsoft.JSInterop
+
+@if (showSettings || ScanId is not null)
+{
+    <button type="button" class="rebuild" @onclick="Open">
+        @(showSettings ? "Configurer VelaScan" : "Publier sur VelaScan")
+    </button>
+}
+@if (open)
+{
+    <dialog @ref="dialog" class="publish-panel" aria-labelledby="@headingId">
+            <h2 id="@headingId">@(showSettings ? "Connexion à VelaScan" : "Publier sur VelaScan")</h2>
+            @if (loading)
+            {
+                <p role="status">Vérification de la configuration…</p>
+            }
+            else if (!state.Enabled)
+            {
+                <p>La publication est désactivée sur ce Pi. Configure le code de gestion dans le service du scanner.</p>
+            }
+            else if (!showSettings && receipt is not null)
+            {
+                <p role="status"><strong>Scan reçu, en attente de modération.</strong></p>
+                <p>Il n’est pas encore public. Consulte ton compte VelaScan pour le suivi.</p>
+            }
+            else if (!showSettings && !state.Configured)
+            {
+                <p>Utilise d’abord « Configurer VelaScan » pour enregistrer une clé.</p>
+            }
+            else
+            {
+                <label>Code de gestion de ce Pi
+                    <input type="password" maxlength="64" autocomplete="off" @bind="adminCode" />
+                </label>
+                @if (showSettings)
+                {
+                    <p>@(state.Configured ? "Une clé est déjà enregistrée sur ce Pi." : "Aucune clé enregistrée.")</p>
+                    <label>Client ID
+                        <input maxlength="32" autocomplete="off" spellcheck="false" @bind="clientId" />
+                    </label>
+                    <label>Clé API
+                        <input type="password" maxlength="64" autocomplete="off" spellcheck="false" @bind="apiKey" />
+                    </label>
+                    <p>Crée la clé dans ton compte VelaScan. Elle est enregistrée sur le Pi, pas dans ton navigateur.</p>
+                    <div class="publish-actions">
+                        <button type="button" class="rebuild" disabled="@busy" @onclick="() => Save(false)">Enregistrer</button>
+                        @if (state.Configured)
+                        {
+                            <button type="button" class="rebuild" disabled="@busy" @onclick="() => Save(true)">Retirer du Pi</button>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <label>Titre
+                        <input maxlength="100" @bind="title" />
+                    </label>
+                    <label>Description
+                        <textarea maxlength="1600" rows="3" @bind="description"></textarea>
+                    </label>
+                    <label>Catégorie
+                        <input maxlength="48" placeholder="Par ex. Électronique" @bind="category" />
+                    </label>
+                    <label>Tags
+                        <input maxlength="271" placeholder="ESP32, carte, boîtier" @bind="tagsText" />
+                    </label>
+                    <small>Jusqu’à 8 tags, séparés par des virgules.</small>
+                    <label>Licence
+                        <select @bind="license">
+                            <option value="">Choisir une licence</option>
+                            <option value="CC0-1.0">CC0 1.0</option>
+                            <option value="CC-BY-4.0">CC BY 4.0</option>
+                            <option value="CC-BY-SA-4.0">CC BY-SA 4.0</option>
+                        </select>
+                    </label>
+                    <p>Seul le PLY en millimètres est envoyé, pas les photos.</p>
+                    <label class="publish-consent">
+                        <input type="checkbox" @bind="consent" />
+                        Je peux partager ce modèle et j’autorise sa publication après validation.
+                    </label>
+                    <button type="button" class="rebuild" disabled="@busy" @onclick="Submit">
+                        @(busy ? "Envoi en cours…" : "Envoyer pour validation")
+                    </button>
+                }
+            }
+            @if (message.Length != 0)
+            {
+                <p role="status">@message</p>
+            }
+            <button type="button" class="rebuild publish-close" disabled="@busy" @onclick="Close">Fermer</button>
+    </dialog>
+}
+
+@code {
+    [Parameter] public string? ScanId { get; set; }
+    [Parameter] public bool ShowSettings { get; set; }
+
+    bool showSettings => ShowSettings;
+    readonly string headingId = $"vela-publish-{Guid.NewGuid():N}";
+    bool open, loading, busy, showDialog;
+    ElementReference dialog;
+    PublishingState state = new(false, false);
+    PublishingReceipt? receipt;
+    string adminCode = "", clientId = "", apiKey = "", title = "", description = "", category = "",
+        tagsText = "", license = "", message = "";
+    bool consent;
+
+    async Task Open()
+    {
+        open = true;
+        showDialog = true;
+        loading = true;
+        message = "";
+        try
+        {
+            state = await Http.GetFromJsonAsync("api/publishing", Api.Default.PublishingState)
+                ?? new(false, false);
+        }
+        catch (Exception)
+        {
+            state = new(false, false);
+            message = "Impossible de joindre le Pi.";
+        }
+        finally { loading = false; }
+    }
+
+    void Close()
+    {
+        if (busy) return;
+        open = false;
+        adminCode = apiKey = "";
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (showDialog)
+        {
+            showDialog = false;
+            await JS.InvokeVoidAsync("velaShowPublishingDialog", dialog);
+        }
+    }
+
+    bool CheckAdmin()
+    {
+        if (adminCode.Length == 64 && adminCode.All(Uri.IsHexDigit)) return true;
+        message = "Saisis le code de gestion de ce Pi (64 caractères).";
+        return false;
+    }
+
+    static bool LowerHex(char c) => c is >= 'a' and <= 'f' or >= '0' and <= '9';
+
+    async Task Save(bool remove)
+    {
+        if (busy || !CheckAdmin()) return;
+        if (!remove && (clientId.Trim().Length != 32 || !clientId.Trim().All(LowerHex) ||
+                       apiKey.Trim().Length != 64 || !apiKey.Trim().All(LowerHex)))
+        {
+            message = "Saisis le Client ID et la clé générés par VelaScan.";
+            return;
+        }
+
+        busy = true;
+        message = "";
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, "api/publishing");
+            request.Headers.Add("X-Scanner", "1");
+            request.Headers.Add("X-Vela-Publish-Admin", adminCode);
+            request.Content = JsonContent.Create(
+                new ChangePublishingCredentials(remove ? null : new(clientId.Trim(), apiKey.Trim())),
+                Api.Default.ChangePublishingCredentials);
+            using var response = await Http.SendAsync(request);
+            if (response.StatusCode == HttpStatusCode.NoContent)
+            {
+                state = state with { Configured = !remove };
+                message = remove ? "Clé retirée du Pi. Tu peux aussi la révoquer dans VelaScan." : "Clé enregistrée sur ce Pi.";
+            }
+            else await ShowFailure(response);
+        }
+        catch (Exception) { message = "Impossible de confirmer la modification auprès du Pi."; }
+        finally { busy = false; apiKey = ""; }
+    }
+
+    async Task Submit()
+    {
+        if (busy || ScanId is null || receipt is not null || !CheckAdmin()) return;
+        var tags = tagsText.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(category) || !consent ||
+            string.IsNullOrEmpty(license) || tags.Length > 8 || tags.Any(tag => tag.Length > 32))
+        {
+            message = "Renseigne le titre, la catégorie et la licence, puis confirme l’autorisation. Chaque tag est limité à 32 caractères.";
+            return;
+        }
+
+        busy = true;
+        message = "";
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, "api/publishing/" + Uri.EscapeDataString(ScanId));
+            request.Headers.Add("X-Scanner", "1");
+            request.Headers.Add("X-Vela-Publish-Admin", adminCode);
+            request.Content = JsonContent.Create(
+                new PublishingSubmission(title.Trim(), description.Trim(), category.Trim(), tags, license, consent),
+                Api.Default.PublishingSubmission);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(200));
+            using var upload = new HttpClient { BaseAddress = Http.BaseAddress, Timeout = TimeSpan.FromSeconds(200) };
+            using var response = await upload.SendAsync(request, timeout.Token);
+            if (response.StatusCode == HttpStatusCode.Created)
+            {
+                var result = await response.Content.ReadFromJsonAsync(Api.Default.PublishingReceipt, timeout.Token);
+                if (result?.Status == "pending") receipt = result;
+                else message = "Dépôt non confirmé. Vérifie ton compte VelaScan avant de réessayer.";
+            }
+            else await ShowFailure(response);
+        }
+        catch (Exception) { message = "Dépôt non confirmé. Vérifie ton compte VelaScan avant de réessayer."; }
+        finally { busy = false; }
+    }
+
+    async Task ShowFailure(HttpResponseMessage response)
+    {
+        message = (await response.Content.ReadFromJsonAsync(Api.Default.Failure))?.Error
+            ?? "Le Pi a refusé la commande.";
+    }
+}
+

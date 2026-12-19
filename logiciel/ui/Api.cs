@@ -19,6 +19,12 @@ public record Scan(string Id, string Profile, bool Simulation, string State, int
 public record Reconstruction(bool Enabled, bool Online, string ScanId, string State, int Progress,
                       string Message, string Download, string Kind = "scan", bool Metric = false);
 record Failure(string Error);
+record PublishingState(bool Enabled, bool Configured);
+record PublishingCredentials(string ClientId, string ApiKey);
+record ChangePublishingCredentials(PublishingCredentials? Credentials);
+record PublishingSubmission(string Title, string Description, string Category, string[] Tags, string License, bool Consent);
+record PublishingReceipt(string Id, string Status);
+
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(Settings))]
@@ -28,4 +34,8 @@ record Failure(string Error);
 [JsonSerializable(typeof(Scan[]))]
 [JsonSerializable(typeof(Reconstruction))]
 [JsonSerializable(typeof(Failure))]
+[JsonSerializable(typeof(PublishingState))]
+[JsonSerializable(typeof(ChangePublishingCredentials))]
+[JsonSerializable(typeof(PublishingSubmission))]
+[JsonSerializable(typeof(PublishingReceipt))]
 partial class Api : JsonSerializerContext { }

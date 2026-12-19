@@ -219,3 +219,25 @@ To upgrade the program, finish the scan, secure the arm, stop the service and in
 - Read `GET /api/calibration` for the current series and active profile. POST commands use `/api/calibration/capture`, `/api/calibration/solve`, `/api/calibration/reset` and `/api/calibration/disable`. The [local API example](../docs/Calibration.md#optional-local-api-call) shows how to queue a solve with `squareMm` and check its progress. Only send `referenceMm` with the scan start request when using the measured reference disc and a compatible active profile.
 - To request automatic verification, include `"cubeMm":[50.02,49.94,50.12]` in a real metric scan request, using the actual caliper readings in X, Y, Z order. All three values must be within 40–60 mm. The Pi reserves the reconstruction slot at scan start. A complete capture triggers processing automatically. Omit `cubeMm` for normal scans.
 - Follow `GET /api/status` and `GET /api/reconstruction`, then match the scan ID in `GET /api/scans`. The scan entry and exported ZIP manifest contain `cubeMm`, `cubeMeasuredMm`, `cubeDeltaMm` and `cubeError`. Each delta is the scanned dimension minus the caliper reading in millimetres. A failed fit has `cubeError: true` and no measured dimensions or deltas.
+
+## Dépôt facultatif vers VelaScan
+
+Cette fonction est désactivée par défaut. Sur le Pi, installe curl et les certificats
+système (`sudo apt install curl ca-certificates`). Génère un code privé de gestion
+avec `openssl rand -hex 32`, ajoute `SCANNER_PUBLISH_ADMIN=` suivi du code dans
+`/etc/scanner-pi.env` (lisible par root uniquement), puis redémarre le service hors scan.
+Garde ce code pour toi : il est distinct de la clé VelaScan. Utilise la page en
+local sur le Pi, via un tunnel SSH vers son port 8787 ou via Tailscale Serve en HTTPS.
+
+Dans ton compte sur https://velascan.online/, crée une clé de dépôt, puis ouvre
+**Configurer VelaScan** dans Vela et saisis le code de gestion, le Client ID et la
+clé API. La clé est conservée sur le Pi dans un fichier privé; elle n’est ni
+affichée ni mémorisée dans le navigateur. **Retirer du Pi** supprime sa copie locale;
+révoque aussi la clé depuis VelaScan si elle a été perdue ou partagée.
+
+Après une reconstruction réelle à l’échelle millimétrique (hors cube de contrôle),
+clique sur **Publier sur VelaScan** dans l’historique. Choisis titre, catégorie,
+licence et éventuellement description et tags. Le bouton **Envoyer pour validation**
+transfère uniquement le maillage PLY (50 Mio max) à VelaScan. Il ne rend pas le
+scan public directement. Les scans locaux continuent à fonctionner sans compte,
+sans clé et sans connexion internet.

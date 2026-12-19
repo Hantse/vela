@@ -340,3 +340,16 @@ body:has(.stage-wrap.expanded) .stop { position:fixed; bottom:calc(68px + env(sa
     .cube-fields { gap:6px }
     .cube-result thead th { font-size:12px }
 }
+
+.publish-panel::backdrop { background: #0009; }
+.history-head { gap: .75rem; flex-wrap: wrap; }
+.entry-actions { flex-wrap: wrap; }
+.publish-panel[open] { display: grid; gap: .75rem; width: min(calc(100% - 2rem), 34rem); max-height: 90dvh; overflow-y: auto;
+  background: var(--card); color: var(--light); border: 1px solid var(--line); padding: clamp(1rem, 3vw, 2rem); box-sizing: border-box; }
+.publish-panel h2, .publish-panel p { margin: 0; }
+.publish-panel label { display: grid; gap: .25rem; }
+.publish-panel input:not([type=checkbox]), .publish-panel textarea, .publish-panel select {
+  width: 100%; box-sizing: border-box; padding: .5rem; border: 1px solid var(--line); background: var(--bg); color: var(--light); font: inherit; }
+.publish-panel .publish-consent { grid-template-columns: auto 1fr; align-items: start; gap: .5rem; }
+.publish-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.publish-close { justify-self: start; }
