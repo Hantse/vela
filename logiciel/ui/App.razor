@@ -240,6 +240,7 @@
       <span class="node-state @(node?.Online == true && online && !nodeFailed ? "ready" : "")">
         <Icon Name="chip" /> Reconstruction · @NodeLabel
       </span>
+      <PublishingDialog ShowSettings="true" />
     </div>
     @if (node is { Enabled: true } job && job.State != "idle" && job.Kind != "calibration")
     {
@@ -309,6 +310,14 @@
             @if (!string.IsNullOrEmpty(scan.Mesh))
             {
               <a href="@scan.Mesh" download><Icon Name="wire" />@MeshLabel(scan.Metric)</a>
+              @if (scan.State == "completed" && scan.Metric && scan.CubeMm is null)
+              {
+                <PublishingDialog ScanId="@scan.Id" />
+              }
+              else if (scan.State == "completed" && scan.CubeMm is null)
+              {
+                <small>Reconstruction métrique requise pour publier.</small>
+              }
             }
             else if (retryCube)
             {
