@@ -288,7 +288,7 @@ async fn publish(
         if !valid_credential(&credentials.client_id, 32) || !valid_credential(&credentials.api_key, 64) {
             return Err(missing_credentials());
         }
-        let entry = archive::read(&dir).filter(|e| e.state == "completed" && !e.simulation
+        let entry = archive::read(&dir).filter(|e| e.state == "completed"
             && e.cube_mm.is_none() && e.metric && !e.mesh.is_empty())
             .ok_or_else(|| error(Code::CONFLICT, "Seul un maillage réel en millimètres peut être publié."))?;
         drop(entry);
@@ -360,4 +360,3 @@ mod tests {
         assert!(authorize(&p, &headers).is_err());
     }
 }
-

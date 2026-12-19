@@ -60,7 +60,7 @@ def resolve(ref, source, base):
         target = "assets/" + file.name
     elif file.parent == PurePosixPath("docs") and file.suffix in (".pdf", ".stl"):
         target = file.name
-    elif file.suffix == ".py" or file.name == "Dockerfile":
+    elif file.suffix in (".py", ".cjs") or file.name == "Dockerfile":
         return REPO_URL + path + urlunsplit(("", "", "", url.query, url.fragment))
     else:
         target = path

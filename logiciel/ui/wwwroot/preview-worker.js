@@ -103,35 +103,6 @@ function foreground({data, width: w, height: h}) {
     return {mask: smooth, w, h};
 }
 
-// Données de démonstration uniquement. Chaque ellipsoïde est projeté sur
-// le plan de la caméra. Le maillage est ensuite reconstruit comme en réel.
-function demoMask(c, s, ce, se) {
-    const w = 256, h = 256, scale = 210;
-    const mask = new Uint8Array(w * h);
-    function ellipsoid(x, y, z, rx, ry, rz, tilt = 0) {
-        const a = Math.cos(tilt), b = Math.sin(tilt);
-        const u = [c * a * rx, -c * b * ry, s * rz];
-        const v = [(-s * se * a - ce * b) * rx, (s * se * b - ce * a) * ry, c * se * rz];
-        const dot = (p, q) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
-        const uu = dot(u, u), uv = dot(u, v), vv = dot(v, v);
-        const x0 = w / 2 + scale * (x * c + z * s);
-        const y0 = h / 2 + scale * ((z * c - x * s) * se - (y - 0.36) * ce);
-        for (let j = 0; j < h; j++) {
-            const dy = (j - y0) / scale;
-            if (dy * dy >= vv) continue;
-            const center = x0 + scale * uv / vv * dy;
-            const radius = scale * Math.sqrt((uu - uv * uv / vv) * (1 - dy * dy / vv));
-            mask.fill(1, w * j + Math.ceil(center - radius), w * j + Math.floor(center + radius) + 1);
-        }
-    }
-    ellipsoid(-0.035, 0.225, 0, 0.35, 0.23, 0.25);
-    ellipsoid(-0.311, 0.302, 0, 0.17, 0.07, 0.145, -0.5);
-    ellipsoid(0.17, 0.528, 0, 0.188, 0.187, 0.183);
-    ellipsoid(0.35, 0.487, 0, 0.135, 0.051, 0.119);
-    for (const z of [-0.173, 0.173]) ellipsoid(-0.091, 0.232, z, 0.19, 0.117, 0.096, -0.2);
-    return {mask, w, h};
-}
-
 // Conserve la composante connexe dominante en ignorant les petites taches.
 function largest(mask, neighbors) {
     const queue = new Int32Array(mask.length);
@@ -188,7 +159,7 @@ function distances({mask, w, h}) {
 }
 
 const N = 54, plane = N * N, size = plane * N;
-function visualHull(views, ce, se, simulation) {
+function visualHull(views, ce, se) {
     // Axe de rotation estimé avec la moyenne des contours d'un tour complet.
     const mean = f => views.reduce((sum, v) => sum + f(v), 0) / views.length;
     const px = mean(v => v.x), py = mean(v => v.y);
@@ -200,7 +171,7 @@ function visualHull(views, ce, se, simulation) {
     const field = new Float32Array(size).fill(Infinity);
     // Une silhouette bruitée peut rogner les autres. Pour une série dense,
     // écarter au plus une mesure aberrante par voxel.
-    const second = !simulation && views.length >= 11 ? new Float32Array(size).fill(Infinity) : null;
+    const second = views.length >= 11 ? new Float32Array(size).fill(Infinity) : null;
     for (const view of views) {
         const {c, s, w, h} = view;
         const x0 = px + offsetX * c + offsetZ * s;
@@ -235,7 +206,7 @@ function visualHull(views, ce, se, simulation) {
         if (!Number.isFinite(field[i])) field[i] = -step;
         else {
             if (second) field[i] = second[i];
-            if (!simulation) field[i] += step * 0.18;
+            field[i] += step * 0.18;
             if (field[i] > 0) mask[i] = 1;
         }
     }
@@ -316,13 +287,12 @@ function surface(field) {
 
 self.onmessage = async ({data}) => {
     const {id, urls, elevation} = data;
-    const simulation = data.simulation === true;
     try {
-        const count = simulation ? (data.views || urls?.length || 24) : urls?.length;
+        const count = urls?.length;
         if (!Number.isInteger(count) || count < 8 || count > 72 ||
             !Number.isFinite(elevation) || elevation < 0 || elevation > 45)
             throw new Error('Données du premier tour incomplètes.');
-        if (!simulation && (typeof OffscreenCanvas === 'undefined' || typeof createImageBitmap === 'undefined'))
+        if (typeof OffscreenCanvas === 'undefined' || typeof createImageBitmap === 'undefined')
             throw new Error('La prévisualisation des photos nécessite un navigateur plus récent.');
         const ce = Math.cos(elevation * tau / 360), se = Math.sin(elevation * tau / 360);
         const total = Math.min(24, count);
@@ -330,7 +300,7 @@ self.onmessage = async ({data}) => {
         for (let i = 0; i < total; i++) {
             const index = Math.floor(i * count / total);
             const theta = index * tau / count, c = Math.cos(theta), s = Math.sin(theta);
-            const image = simulation ? demoMask(c, s, ce, se) : foreground(await photograph(urls[index]));
+            const image = foreground(await photograph(urls[index]));
             const view = silhouette(image);
             if (view) views.push({...view, c, s, index});
             self.postMessage({id, type: 'progress', done: i + 1, total});
@@ -343,7 +313,7 @@ self.onmessage = async ({data}) => {
             return next - v.index > count / 4;
         });
         if (good.length < total * 0.8 || tooWide) throw new Error(maskError);
-        const positions = surface(visualHull(good, ce, se, simulation));
+        const positions = surface(visualHull(good, ce, se));
         self.postMessage({id, type: 'mesh', positions, used: good.length}, [positions.buffer]);
     } catch (error) {
         self.postMessage({id, type: 'error', message: error.message || shapeError});

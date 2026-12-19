@@ -20,7 +20,7 @@ const steps = [
   ['Build the gearbox', 'E02 · E03 · E04', 'Fit the pinion, both compound gear bearings and the spacer between them. The smaller gear faces outwards and drives the sector gear on the arm. Both stages together give an 18 to 1 reduction.', 'Transmission.png'],
   ['Fit the arm and brake', 'B01 · B02 · E04 · E05', 'Thread the camera ribbon through the elbow and arm. Support the arm while fitting the pivot and friction washer. With power off, check that the brake holds a dummy load before installing the camera and cover.', 'face.png'],
   ['Connect the electronics', 'Pi Zero 2 W · HAT 15669', 'Disconnect power. Mount the Pi on its spacers, then fit the Waveshare board. Connect the turntable to M1 and the arm to M2. Leave a slack loop in the ribbon at the pivot, clear of the gears. Check the wiring against the full guide.', 'Implantation.png'],
-  ['Mount the turntable', 'P01 · P02 · P03 · P04 · P05', 'Fit the two 608ZZ bearings and motor to the deck. Assemble the turntable and check rotation by hand. Run a simulation before testing with the table empty and the arm supported. Stop at any sign of rubbing.', 'demontage.png']
+  ['Mount the turntable', 'P01 · P02 · P03 · P04 · P05', 'Fit the two 608ZZ bearings and motor to the deck. Assemble the turntable and check rotation by hand. Test with the table empty and the arm supported. Stop at any sign of rubbing.', 'demontage.png']
 ];
 let step = 0, mode = 0, viewer;
 const stepButtons = steps.map(([name, code, info], i) => {

@@ -23,7 +23,7 @@ a:hover { text-decoration: underline }
 .icon { width: 20px; height: 20px; flex-shrink: 0 }
 .wrap { width: calc(100% - 2 * clamp(16px, 2vw, 40px)); margin: 0 auto }
 header { border-bottom: 1px solid #202935 }
-.top, .device, .link, .title, .mode, .row, h2, .action button, .profile, .stepper, .angles, .entry a { display: flex; align-items: center }
+.top, .device, .link, .title, .row, h2, .action button, .profile, .stepper, .angles, .entry a { display: flex; align-items: center }
 .top { height: 74px; gap: 12px }
 .top > img { width: clamp(90px,9vw,117px); height: auto }
 .top nav { align-self: stretch; display: flex; margin-left: clamp(16px,3vw,54px); gap: 24px }
@@ -42,9 +42,10 @@ header { border-bottom: 1px solid #202935 }
 .title { gap: 20px; margin: 30px 0 24px; flex-wrap: wrap }
 h1 { font-size: clamp(26px, 3.2vw, 36px); letter-spacing: -.04em; font-weight: 600 }
 h1[tabindex="-1"]:focus { outline:none }
-.mode { gap: 12px }
-.mode span, .state { font-size: 13px; font-weight: 550; padding: 4px 11px; border-radius: 0; line-height: 1.4 }
-.mode span, .state.cancelled { background: #30271f; color: var(--amber); border: 1px solid #59412c }
+.state { font-size: 13px; font-weight: 550; padding: 4px 11px; border-radius: 0; line-height: 1.4 }
+.hardware-warning, .state.cancelled { background: #30271f; color: var(--amber); border: 1px solid #59412c }
+.hardware-warning { margin:0 0 18px; padding:14px 18px; line-height:1.55 }
+.hardware-warning a { display:block; width:fit-content; margin-top:5px }
 small, .sub { font-size: 13px; color: var(--dim) }
 .panel { display: grid; grid-template-columns: minmax(0, 1fr) clamp(355px, 30vw, 460px); gap: 22px }
 section { border: 1px solid var(--line); background: var(--card); border-radius: 0; min-width: 0 }
@@ -143,8 +144,6 @@ input { accent-color: var(--mint); width: 21px; height: 21px; margin: 0; flex: 0
     .device { padding-right: 12px }
     .device .icon { display: none }
     .title { gap: 8px 15px; margin: 19px 0 16px }
-    .mode { display: contents }
-    .mode small { width: 100% }
     .panel { grid-template-columns: 1fr; gap: 15px }
     .readouts { padding: 12px 0 }
     .readouts span { font-size: 12px }
@@ -257,6 +256,32 @@ body:has(.stage-wrap.expanded) .stop { position:fixed; bottom:calc(68px + env(sa
 .cal-grid > div + div { border-left:1px solid var(--line) }
 .cal-grid h3 { font-weight:600; font-size:16px; margin:0 0 11px; letter-spacing:-.02em }
 .cal-grid h3 span { color:var(--mint); font:14px monospace; margin-right:6px }
+.cal-frame {
+    display:flex; position:relative; justify-content:center; align-items:center;
+    background:#0b111a; border:1px solid var(--line); margin-bottom:12px; height:clamp(170px,14vw,250px)
+}
+.cal-frame img { display:block; height:100%; width:100%; object-fit:contain }
+.cal-frame span {
+    display:flex; align-items:center; gap:7px; position:absolute; bottom:0; right:0;
+    background:#0b111aeb; color:var(--mint); padding:4px 8px; font-size:12px
+}
+.cal-frame .icon { width:14px; height:14px }
+.cal-example { background:radial-gradient(#253645 1px, transparent 1px) 50% 50% / 15px 15px, #0b111a }
+.cal-example > div {
+    aspect-ratio:10/7; height:58%; border:6px solid #dfeaf1;
+    background:conic-gradient(#102330 25%, #dfeaf1 0 50%, #102330 0 75%, #dfeaf1 0) 0 0 / 20% 28.57143%;
+    outline:1px solid #58e3c47d; outline-offset:9px; transform:translateY(-5px)
+}
+.cal-example span, .cal-count span { color:var(--dim); font-size:13px }
+.cal-grid .cal-start, #cal-pause { width:100%; min-height:46px }
+#calibration .cal-count + progress + p { margin-top:12px }
+#calibration .cal-grid [role=alert] { margin-top:12px }
+.cal-advanced { border-top:1px solid var(--line) }
+.cal-advanced summary { cursor:pointer; padding:14px var(--inset); font-size:14px; color:var(--dim) }
+.cal-advanced summary:hover { color:var(--light) }
+.cal-advanced > div { padding:0 var(--inset) var(--inset) }
+.cal-advanced small { display:block; margin-top:7px }
+.cal-manual { display:flex; flex-wrap:wrap; gap:10px; margin-top:14px }
 #calibration p, .cal-scale p { color:var(--dim); margin:0; line-height:1.55 }
 .cal-scale p, .cal-scale small { max-width:68ch }
 .cal-cube { display:inline-flex; align-items:center; gap:9px; margin-top:14px }
@@ -271,12 +296,12 @@ body:has(.stage-wrap.expanded) .stop { position:fixed; bottom:calc(68px + env(sa
 .cal-grid small, .cal-grid label { display:block }
 .cal-grid small, .cal-count, .cal-grid label, .cal-grid .cal-action, .cal-grid .cal-confirm,
 #calibration .cal-grid p + p, #calibration .cal-grid input + p, #calibration .cal-grid button + p { margin-top:12px }
-.cal-grid label, .cal-scale label { margin-bottom:6px; font-size:13px; color:var(--light) }
-.cal-grid input[type=text], .cal-scale input[type=text] {
+.cal-grid label, .cal-scale label, .cal-advanced label { margin-bottom:6px; font-size:13px; color:var(--light) }
+#calibration input[type=text], .cal-scale input[type=text] {
     width:100%; max-width:142px; height:38px; border:1px solid #42546a; background:var(--bg);
     padding:6px 10px; font-size:16px; display:block
 }
-.cal-grid input[aria-invalid=true], .cal-scale input[aria-invalid=true] { border-color:var(--amber) }
+#calibration input[aria-invalid=true], .cal-scale input[aria-invalid=true] { border-color:var(--amber) }
 .cal-scale .cal-check { align-items:center; font-size:15px; gap:9px }
 .cal-check input { width:17px; height:17px }
 .cal-action {

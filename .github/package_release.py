@@ -64,6 +64,12 @@ def package(artifacts, out, repo, tag, sha):
     if not pieces or exports != pieces:
         raise ValueError("Generated and checked-in STL filenames differ")
     files = {p.as_posix(): cad / p for p in pieces}
+    files["docs/vela-assembly.pdf"] = cad / "docs/vela-assembly.pdf"
+    shutil.copyfile(files["docs/vela-assembly.pdf"], out / "vela-assembly.pdf")
+    files["docs/assembly_guide.py"] = Path("docs/assembly_guide.py")
+    files["docs/assembly_render.cjs"] = Path("docs/assembly_render.cjs")
+    files["docs/logo/vela-gravure.svg"] = cad / "docs/logo/vela-gravure.svg"
+    files["Visite.html"] = cad / "Visite.html"
     files["docs/vela-targets-a4.pdf"] = Path("docs/vela-targets-a4.pdf")
     files["docs/targets.py"] = Path("docs/targets.py")
     for name in licenses + ["Nomenclature.csv", "Scanner.py", "bras.py", "elevation.py",
@@ -75,18 +81,18 @@ def package(artifacts, out, repo, tag, sha):
     (out / "SHA256SUMS.txt").write_text(checksums, encoding="utf-8", newline="\n")
     links = set(re.findall(re.escape(base) + r'/releases/latest/download/([^"]+)',
                            Path("site/index.html").read_text(encoding="utf-8")))
-    # Pi installers are available from GitHub Releases and the Pi setup guide.
-    expected = {p.name for p in out.iterdir()} - {"scanner-pi-arm64.tar.gz", "scanner-pi-armhf.tar.gz"}
+    # Pi installers live in the Pi guide. Pages hosts its own copy of the manual.
+    expected = {p.name for p in out.iterdir()} - {"scanner-pi-arm64.tar.gz", "scanner-pi-armhf.tar.gz", "vela-assembly.pdf"}
     if links != expected:
         raise ValueError(f"Unexpected site download links {links ^ expected}")
 
     notes = f"""**Vela {tag}** · Digital prototype · [Source code]({source})
 
-- **Raspberry Pi Zero 2 W** · Run `dpkg --print-architecture` on your existing Pi and install the matching arm64 or armhf kit. The first run uses simulation. [Installation]({base}/blob/{tag}/docs/Raspberry-Pi.md)
+- **Raspberry Pi Zero 2 W** · Install the matching arm64 or armhf kit on your Pi. Vela checks the camera and GPIO controller at startup. Scans require confirmation. [Installation]({base}/blob/{tag}/docs/Raspberry-Pi.md)
 - **Reconstruction** · Choose the Windows or Linux x64 package. Install Tailscale and CUDA-enabled COLMAP separately. [Connect the node]({base}/blob/{tag}/docs/Noeud.md)
-- **Calibration** · Print the [two-page A4 target]({base}/raw/{tag}/docs/vela-targets-a4.pdf). The guided workflow uses an optional Python and OpenCV worker on the PC. [Set up metric scans]({base}/blob/{tag}/docs/Calibration.md)
+- **Calibration** · Print page 2 of the [A4 targets]({base}/raw/{tag}/docs/vela-targets-a4.pdf) and launch automatic calibration on the Pi. Move the board as prompted. The Pi saves the camera profile locally. [Set up metric scans]({base}/blob/{tag}/docs/Calibration.md)
 - **Cube verification** · Enter your caliper readings in the scan app. Vela reconstructs the [50 mm cube]({base}/raw/{tag}/docs/vela-check-cube-50mm.stl) and reports the signed difference on each axis. [Placement and measurements]({base}/blob/{tag}/docs/Calibration.md#5-run-an-automatic-cube-check)
-- **Printing** · `vela-stl.zip` contains {len(pieces)} STLs, the targets, the bill of materials and the mechanical sources. [Assembly guide]({base}/blob/{tag}/docs/Montage.md)
+- **Printing** · `vela-stl.zip` contains {len(pieces)} STLs, the targets, assembly manual, bill of materials and mechanical sources. [Illustrated PDF]({base}/releases/download/{tag}/vela-assembly.pdf)
 
 Use `SHA256SUMS.txt` to check your downloads. Physical assembly, full GPU reconstruction and real-world dimensional accuracy still need testing.
 """

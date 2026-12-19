@@ -39,6 +39,8 @@ p{font-size:17px;line-height:1.58;color:var(--sub)}
 .btn{color:var(--paper);background:var(--ink);gap:22px;padding:17px 22px;font-weight:600}
 .btn:hover,.controls button:hover{background:var(--hot);color:white}
 .inline{padding:9px 0;gap:12px}
+.manual-links{display:flex;align-items:center;gap:24px;flex-wrap:wrap}
+@media(max-width:900px){#montage .spread{flex-direction:column;align-items:flex-start;gap:20px}.manual-links{gap:12px 24px}}
 .viewer{min-width:0;position:relative;align-self:stretch;display:flex;flex-direction:column;margin-left:-1vw}
 #viewport{flex:1;position:relative;min-height:390px}
 #viewport:after{content:"";position:absolute;inset:5% -5%;z-index:-1;background:radial-gradient(ellipse,#e6e5dc88,transparent 72%)}

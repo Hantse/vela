@@ -2,116 +2,165 @@
 {
   <section id="calibration" aria-label="Calibration de la caméra">
     <div class="cal-top">
-      <h2><Icon Name="focus" />Profil optique</h2>
+      <h2><Icon Name="focus" />Calibration automatique sur le Pi</h2>
       <a href="vela-targets-a4.pdf" download>
         <Icon Name="download" />Damier et disque · PDF A4
       </a>
     </div>
-    @if (Online && Simulation)
+    @if (!Online || failed)
     {
-      <p class="cal-tip">En simulation, tu peux préparer les mires. La prise de photos et le calcul nécessitent la caméra réelle.</p>
-    }
-    else if (!Online || failed)
-    {
-      <p role="alert">Calibration inaccessible. Vérifie la connexion et la version du logiciel du Pi.
+      <p role="alert">Calibration inaccessible. Vérifie la connexion au Pi.
         @if (Online)
         {
           <button class="cal-link" disabled="@polling" @onclick="Refresh">Réessayer</button>
         }
       </p>
     }
+    else if (CameraAvailable && data is { Local: false })
+    {
+      <p class="cal-tip">Le module de calibration locale est absent. Mets à jour le kit du Pi.</p>
+    }
     @if (Scanning) { <p class="cal-tip">Attends la fin du scan avant de modifier la calibration.</p> }
-    @if (error.Length > 0) { <p role="alert">@error</p> }
     <div class="cal-grid">
       <div>
-        <h3><span>01</span> Préparer le damier</h3>
-        <p>Imprime la page 2 à 100 % et fixe le damier sur un support rigide. Mesure la largeur des 10 cases et divise par 10.</p>
-        <label for="square">Côté mesuré en mm</label>
+        <h3><span>01</span> Prépare le damier</h3>
+        <p>Imprime la page 2 à 100 % sur une feuille mate et fixe-la sur un support plat. Mesure la largeur des 10 cases et divise par 10.</p>
+        <label for="square">Côté d’une case en mm</label>
         <input id="square" type="text" inputmode="decimal" maxlength="10" autocomplete="off"
-               @bind="square" @bind:event="oninput" disabled="@(Locked || Solving)"
+               @bind="square" @bind:event="oninput" disabled="@(Locked || Solving || data?.LocalSeries == true)"
                aria-invalid="@(SquareMm.HasValue ? "false" : "true")" />
         @if (!SquareMm.HasValue)
         {
           <small class="note">Entre une valeur de 1 à 100 mm.</small>
         }
-        @if (!Offline && FixedFocus && !Simulation)
+        <p>Centre le damier entier devant la caméra, à la distance de l’objet à scanner. Le bras et le plateau restent immobiles.</p>
+      </div>
+      <div>
+        <h3><span>02</span> Varie les angles</h3>
+        @if (!Offline && !string.IsNullOrEmpty(data!.LastPhoto))
         {
-          <p class="cal-good">Mise au point fixe · @French(data!.Focus!.Value)<br />@data.Width × @data.Height px</p>
+          <a class="cal-frame" href="@data.LastPhoto" target="_blank" rel="noopener">
+            <img src="@data.LastPhoto" alt="Dernière photo du damier" decoding="async" />
+            <span>Dernière photo <Icon Name="expand" /></span>
+          </a>
         }
         else
         {
-          <p>Sur le Pi, fixe la mise au point avec <code>SCANNER_LENS_POSITION</code> dans <code>/etc/scanner-pi.env</code>, puis redémarre le service hors scan.</p>
+          <div class="cal-frame cal-example" aria-label="Exemple de cadrage du damier" role="img">
+            <div></div><span>Exemple de cadrage</span>
+          </div>
         }
+        <p>Après chaque photo, incline le damier ou rapproche-le d’un coin de l’image. Varie aussi la distance. Garde-le immobile pendant chaque prise.</p>
       </div>
       <div>
-        <h3><span>02</span> Photographier la mire</h3>
-        <p>Prends 12 à 24 photos nettes du damier entier. Déplace-le du centre vers les bords en variant la distance et l’inclinaison. Le bras et le plateau restent immobiles.</p>
-        <div class="cal-count" role="status">
-          @if (!Offline)
-          {
-            <b>@data!.Count / 24 photos</b>
-            @if (!Simulation && !string.IsNullOrEmpty(data.LastPhoto))
-            {
-              <a href="@data.LastPhoto" target="_blank" rel="noopener">Dernière photo</a>
-            }
-          }
-        </div>
+        <h3><span>03</span> Suis la calibration</h3>
+        <p>Le Pi prend les photos, vérifie les vues et enregistre le profil de la caméra. Tu peux fermer cette page pendant le calcul.</p>
         @if (!Offline)
         {
-          <progress aria-label="Photos du damier" value="@data!.Count" max="24"></progress>
+          <div class="cal-count" role="status">
+            <b>@data!.Count / @Target @(ManualSeries ? "photos" : "vues retenues")</b>
+            @if (data.Attempts > 0) { <span>@data.Attempts @(data.Attempts == 1 ? "essai" : "essais")</span> }
+          </div>
+          <progress aria-label="Photos du damier" value="@data.Count" max="@Target"></progress>
+          @if (data.State == "localSolve")
+          {
+            <p class="cal-good" role="status">Calcul du profil sur le Pi…</p>
+          }
+          else if (data.State == "error")
+          {
+            <p role="alert">@data.Message</p>
+          }
+          else if ((Automatic || HasSeries) && !string.IsNullOrWhiteSpace(data.Message))
+          {
+            <p role="status">@data.Message</p>
+          }
+          @if (Progress is int progress)
+          {
+            <progress aria-label="Calcul du profil sur le PC" value="@progress" max="100"></progress>
+            <small role="status">Calcul sur le PC · @progress %</small>
+          }
         }
-        <button class="cal-action" disabled="@(!CanCapture)" @onclick='() => Command("capture")'>
-          <Icon Name="camera" />@(Capturing ? "Prise en cours…" : data?.Count == 24 ? "Série complète" : "Prendre une photo")
-        </button>
+        @if (error.Length > 0) { <p role="alert">@error</p> }
+        @if (Automatic)
+        {
+          <button id="cal-pause" class="cal-action" disabled="@(!CanPause)" @onclick='() => Command("pause")'>
+            <Icon Name="pause" />@(pending == "pause" ? "Pause demandée…" : "Mettre en pause")
+          </button>
+        }
+        else if (!Completed && !ManualSeries)
+        {
+          @if (InvalidFocus) { <small class="note">Vérifie la mise au point dans les options avancées.</small> }
+          <button id="cal-auto" class="cal-action cal-start" disabled="@(!CanAuto)" @onclick='() => Command("auto")'>
+            <Icon Name="play" />@AutoLabel
+          </button>
+        }
+        else if (ManualSeries && !Completed)
+        {
+          <small>Continue la série manuelle dans les options avancées ou recommence pour passer en automatique.</small>
+        }
         @if (confirm == "reset")
         {
           <div class="cal-confirm" role="group" aria-label="Confirmation de la remise à zéro">
-            <span>Vider la série et arrêter tout calcul de calibration en cours ? Le profil actif sera conservé.</span>
-            <button class="cal-action" disabled="@Locked" @onclick='() => Command("reset")'>Confirmer</button>
+            <span>Vider la série et arrêter le calcul en cours ? Le dernier profil enregistré sera conservé.</span>
+            <button class="cal-action" disabled="@(!CanReset)" @onclick='() => Command("reset")'>Confirmer</button>
             <button class="cal-link" @onclick='() => confirm = ""'>Annuler</button>
           </div>
         }
-        else if (!Simulation && data is { Count: > 0 } or { State:"error" })
+        else if (HasSeries && !Automatic)
         {
-          <button class="cal-link" disabled="@(Locked || !FixedFocus)" @onclick='() => Command("reset")'>
+          <button id="cal-reset" class="cal-link" disabled="@(!CanReset)" @onclick='() => Command("reset")'>
             @(Solving ? "Annuler le calcul et vider la série" : "Recommencer la série")
           </button>
         }
       </div>
-      <div>
-        <h3><span>03</span> Calculer le profil</h3>
-        <p>Le PC analyse les photos. Le Pi enregistre le profil pour les prochains scans à la même résolution et avec la même mise au point.</p>
-        <small>Nœud de calcul · @NodeLabel</small>
-        @if (!Offline && !Simulation && !data!.Enabled)
-        {
-          <small class="note">Configure le nœud sur le Pi pour lancer le calcul.</small>
-        }
-        else if (NodeBusy)
-        {
-          <small class="note">Attends la fin de la reconstruction.</small>
-        }
-        else if (!Offline && !Simulation && data!.Count < 12)
-        {
-          <small>Photos manquantes pour démarrer · @(12 - data.Count)</small>
-        }
-        <button class="cal-action cal-start" disabled="@(!CanSolve)" @onclick='() => Command("solve")'>
-          <Icon Name="play" />@(data?.State == "queued" ? "En attente du PC…" : Solving ? "Calcul en cours…" : "Lancer la calibration")
-        </button>
-        @if (Progress is int progress)
-        {
-          <progress aria-label="Progression de la calibration" value="@progress" max="100"></progress>
-          <small role="status">Calibration · @progress %</small>
-        }
-        @if (!Offline && !Simulation && data!.State == "error")
-        {
-          <p role="alert">Échec de la calibration. @data.Message</p>
-        }
-        else if (!Offline && !Simulation && !string.IsNullOrWhiteSpace(data!.Message))
-        {
-          <p role="status">@data.Message</p>
-        }
-      </div>
     </div>
+    @if (CanSetFocus || CanManual)
+    {
+      <details class="cal-advanced">
+        <summary>Options avancées</summary>
+        @if (CanSetFocus)
+        {
+          <div>
+            <label for="lens-position">Position de l’objectif · Facultatif</label>
+            <input id="lens-position" type="text" inputmode="decimal" placeholder="Auto" maxlength="10" autocomplete="off"
+                   @bind="lensPosition" @bind:event="oninput" disabled="@(Locked || Solving)"
+                   aria-invalid="@(InvalidFocus ? "true" : "false")" />
+            <small class="@(InvalidFocus ? "note" : "")">Laisse ce champ vide pour la mise au point automatique. Si la caméra ne la prend pas en charge, indique une position fixe de 0 à 32.</small>
+          </div>
+        }
+        @if (CanManual)
+        {
+          <div>
+            <b>Prise manuelle et calcul sur le PC</b>
+            <small>Nœud de calcul · @NodeLabel</small>
+            @if (!data!.FixedByConfig)
+            {
+              <small>Pour le mode manuel, règle <code>SCANNER_LENS_POSITION</code> sur le Pi.</small>
+            }
+            else if (!data!.Enabled)
+            {
+              <small>Configure le nœud de calcul pour analyser les photos sur le PC.</small>
+            }
+            else if (NodeBusy)
+            {
+              <small>Attends la fin de la reconstruction.</small>
+            }
+            else
+            {
+              <small>Prends 12 à 24 photos du damier, puis lance le calcul sur le PC.</small>
+            }
+            <div class="cal-manual">
+              <button class="cal-action" disabled="@(!CanCapture)" @onclick='() => Command("capture")'>
+                <Icon Name="camera" />@(Capturing ? "Prise en cours…" : data?.Count == 24 ? "Série complète" : "Prendre une photo")
+              </button>
+              <button class="cal-action" disabled="@(!CanSolve)" @onclick='() => Command("solve")'>
+                <Icon Name="play" />@(data?.State == "queued" ? "En attente du PC…" : Solving ? "Calcul en cours…" : "Calculer sur le PC")
+              </button>
+            </div>
+          </div>
+        }
+      </details>
+    }
     <div class="cal-report">
       @if (Active is { } profile)
       {
@@ -124,7 +173,11 @@
       }
       else
       {
-        <small>@(Offline ? "État du profil indisponible." : "Aucun profil actif pour ce réglage. Le scan reste possible sans calibration.")</small>
+        <small>@(Offline ? "État du profil indisponible." : "Aucun profil enregistré pour ce réglage.")</small>
+      }
+      @if (!Offline && FixedFocus)
+      {
+        <small>Mise au point fixe · @French(data!.Focus!.Value)</small>
       }
     </div>
     @if (confirm == "disable" && Active is not null)
@@ -142,7 +195,7 @@
       <h2><Icon Name="rotate" />Échelle du maillage <small>Facultatif</small></h2>
       <p>Pour les scans en millimètres, retire le damier et fixe le disque de la page 1 au plateau. Laisse les repères visibles autour de l’objet et mesure la distance entre les centres des repères 00 et 06.</p>
       <a class="cal-cube" href="vela-check-cube-50mm.stl" download><Icon Name="download" />Cube de contrôle de 50 mm · STL</a>
-      <small>Le contrôle compare les trois dimensions du cube mesurées au pied à coulisse avec celles du scan. Active le disque de référence et configure le nœud de calcul avant de passer à l’acquisition.</small>
+      <small>Le contrôle compare tes mesures au pied à coulisse avec celles du scan. Il nécessite le disque de référence et le nœud de reconstruction sur le PC.</small>
       <button id="prepare-cube" class="cal-action" disabled="@(!CanPrepareCube)" @onclick="PrepareCube">
         <Icon Name="cube" />Préparer le contrôle du cube
       </button>
@@ -150,7 +203,7 @@
     <div>
         <label class="cal-check">
           <input type="checkbox" @bind="metric" @bind:after="Notify"
-                 disabled="@(Scanning || (!metric && (Locked || Active is null)))" />
+                 disabled="@(!MotorsAvailable || Scanning || Automatic || (!metric && (Locked || Active is null)))" />
           Utiliser le disque de référence
         </label>
         @if (metric)
@@ -174,7 +227,7 @@
         }
         else
         {
-          <small>@(Active is null ? "Cette option nécessite un profil actif." : "Sans disque, l’échelle du maillage reste indéterminée.")</small>
+          <small>@(!MotorsAvailable ? "Le scan du disque nécessite les moteurs." : Active is null ? "Cette option nécessite un profil actif." : "Sans disque, l’échelle du maillage reste indéterminée.")</small>
         }
     </div>
   </section>

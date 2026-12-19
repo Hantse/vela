@@ -18,9 +18,42 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Hardware {
+    pub camera_available: bool,
+    pub motors_available: bool,
+    pub hardware_message: String,
+}
+
+impl Hardware {
+    pub fn probe() -> Self {
+        let camera = camera::probe();
+        let motors = Motors::probe();
+        Self {
+            camera_available: camera.is_ok(),
+            motors_available: motors.is_ok(),
+            hardware_message: [camera.err(), motors.err()]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>()
+                .join(" "),
+        }
+    }
+
+    #[cfg(test)]
+    pub fn fixture() -> Self {
+        Self {
+            camera_available: true,
+            motors_available: true,
+            hardware_message: String::new(),
+        }
+    }
+}
+
 pub struct Config {
     pub data: PathBuf,
-    pub real: bool,
+    pub hardware: Hardware,
     pub full_res: bool,
     pub focus: Option<f64>,
     pub reverse_arm: bool,
@@ -32,7 +65,6 @@ pub struct Config {
 pub struct Settings {
     pub profile: Profile,
     pub settle_ms: u32,
-    pub simulation: bool,
     pub confirmed: bool,
     pub reference_mm: Option<f64>,
     pub cube_mm: Option<Dimensions>,
@@ -43,7 +75,6 @@ pub struct Settings {
 pub struct Status {
     pub id: String,
     pub started_at: u64,
-    pub simulation: bool,
     pub state: &'static str,
     pub phase: &'static str,
     pub profile: Profile,
@@ -73,11 +104,10 @@ pub struct Status {
 }
 
 impl Status {
-    fn idle(simulation: bool) -> Self {
+    fn idle() -> Self {
         Self {
             id: String::new(),
             started_at: 0,
-            simulation,
             state: "idle",
             phase: "idle",
             profile: Profile::default(),
@@ -136,7 +166,7 @@ impl Scanner {
         stop: Arc<AtomicBool>,
         queue: Queue,
     ) -> Result<Self, String> {
-        let mut idle = Status::idle(!config.real);
+        let mut idle = Status::idle();
         idle.timer = Timer::idle(Calibration::load(&config.data, config.full_res));
         idle.full_res = config.full_res;
         idle.focus = config.focus;
@@ -180,8 +210,8 @@ impl Scanner {
         if s.busy() {
             return Err("Un scan est déjà en cours.");
         }
-        if settings.simulation == self.config.real {
-            return Err("Le mode du scanner a changé. Actualise la page.");
+        if !self.config.hardware.camera_available || !self.config.hardware.motors_available {
+            return Err("Caméra ou contrôleur GPIO indisponible sur le Pi.");
         }
         if !settings.confirmed {
             return Err("Confirme la préparation du scanner.");
@@ -206,7 +236,7 @@ impl Scanner {
             if !cube::valid_calipers(values) {
                 return Err("Indique les trois mesures du cube entre 40 et 60 mm.");
             }
-            if settings.simulation || settings.reference_mm.is_none() || lens_profile.is_none() {
+            if settings.reference_mm.is_none() || lens_profile.is_none() {
                 return Err(
                     "Le contrôle du cube exige un scan réel avec calibration et disque de référence.",
                 );
@@ -232,14 +262,14 @@ impl Scanner {
             total: p.total(),
             elevations: p.elevations(),
             step: p.step(),
-            timer: s.timer.begin(p, settings.settle_ms, settings.simulation),
+            timer: s.timer.begin(p, settings.settle_ms),
             full_res: self.config.full_res,
-            focus: self.config.focus,
+            focus: calibration.scan_focus(&self.config),
             reference_mm: settings.reference_mm,
             cube_mm: settings.cube_mm,
             calibrated: lens_profile.is_some(),
             lens_profile,
-            ..Status::idle(settings.simulation)
+            ..Status::idle()
         };
         // Réserver avant de publier le scan, sans garder le verrou du nœud
         // pendant la capture. Une requête refusée ne démarre aucun mouvement.
@@ -281,7 +311,7 @@ impl Scanner {
             }
         }
         status.timer.finish();
-        if self.config.real && status.taken > 0 {
+        if status.taken > 0 {
             if let Err(e) = status
                 .timer
                 .calibration
@@ -308,20 +338,17 @@ impl Scanner {
         let cfg = &self.config;
         let p = start.profile;
         check(&self.stop)?;
-        if cfg.real {
-            let bytes = fs2::available_space(dir).map_err(|e| e.to_string())?;
-            // Budget de départ, puis contrôle régulier en cours de capture.
-            if bytes
-                < (u64::from(start.total) * if cfg.full_res { 12 } else { 3 } + 128) * 1024 * 1024
-            {
-                return Err("Espace libre insuffisant sur le Pi pour ce profil.".into());
-            }
-            camera::capture(dir, None, cfg.full_res, cfg.focus, &self.stop)?;
-            self.lock().timer.captured();
+        let bytes = fs2::available_space(dir).map_err(|e| e.to_string())?;
+        // Budget de départ, puis contrôle régulier en cours de capture.
+        if bytes < (u64::from(start.total) * if cfg.full_res { 12 } else { 3 } + 128) * 1024 * 1024
+        {
+            return Err("Espace libre insuffisant sur le Pi pour ce profil.".into());
         }
+        camera::capture(dir, None, cfg.full_res, start.focus, &self.stop)?;
+        self.lock().timer.captured();
         check(&self.stop)?;
-        let mut motors = Motors::open(cfg.real)?;
-        let result = self.cycle(dir, p, start.settle_ms, &mut motors);
+        let mut motors = Motors::open()?;
+        let result = self.cycle(dir, p, start.settle_ms, start.focus, &mut motors);
         motors.release()?;
         result
     }
@@ -331,6 +358,7 @@ impl Scanner {
         dir: &Path,
         p: Profile,
         settle_ms: u32,
+        focus: Option<f64>,
         motors: &mut Motors,
     ) -> Result<(), String> {
         let cfg = &self.config;
@@ -350,11 +378,9 @@ impl Scanner {
                 cfg.reverse_arm,
                 &self.stop,
             )?;
-            if cfg.real {
-                self.lock()
-                    .timer
-                    .moved((height - previous) * PAR_DEGRE_BRAS);
-            }
+            self.lock()
+                .timer
+                .moved((height - previous) * PAR_DEGRE_BRAS);
             previous = height;
             for k in 0..p.views() {
                 {
@@ -363,31 +389,23 @@ impl Scanner {
                     s.angle = k * p.step();
                     s.phase = "settling";
                 }
-                wait(if cfg.real { settle_ms.into() } else { 65 }, &self.stop)?;
+                wait(settle_ms.into(), &self.stop)?;
                 {
                     let mut s = self.lock();
                     s.phase = "capturing";
-                    if cfg.real {
-                        s.timer.settled(settle_ms);
-                    }
+                    s.timer.settled(settle_ms);
                 }
                 let n = ring as u32 * p.views() + k + 1;
                 let file = filename(n);
-                if cfg.real {
-                    if fs2::available_space(dir).map_err(|e| e.to_string())? < 128 * 1024 * 1024 {
-                        return Err("Capture interrompue. Espace libre inférieur à 128 Mio.".into());
-                    }
-                    camera::capture(dir, Some(&file), cfg.full_res, cfg.focus, &self.stop)?;
-                } else {
-                    wait(55, &self.stop)?;
+                if fs2::available_space(dir).map_err(|e| e.to_string())? < 128 * 1024 * 1024 {
+                    return Err("Capture interrompue. Espace libre inférieur à 128 Mio.".into());
                 }
+                camera::capture(dir, Some(&file), cfg.full_res, focus, &self.stop)?;
                 let snapshot = {
                     let mut s = self.lock();
                     s.taken = n;
-                    if cfg.real {
-                        s.timer.captured();
-                        s.photo = format!("api/scans/{}/{}", s.id, file);
-                    }
+                    s.timer.captured();
+                    s.photo = format!("api/scans/{}/{}", s.id, file);
                     s.timer.refresh();
                     s.clone()
                 };
@@ -395,16 +413,9 @@ impl Scanner {
                 self.lock().phase = "rotating";
                 // Dernier déplacement inclus pour refermer le tour. Pas de photo à 360°.
                 motors.turn(Axis::Plateau, p.advance(k), cfg.reverse_table, &self.stop)?;
-                if !cfg.real {
-                    wait(30, &self.stop)?;
-                }
                 let mut s = self.lock();
                 s.angle = (k + 1) * p.step() % 360;
-                if cfg.real {
-                    s.timer.moved(p.advance(k));
-                } else {
-                    s.timer.simulated_view();
-                }
+                s.timer.moved(p.advance(k));
             }
         }
         Ok(())
@@ -414,11 +425,11 @@ impl Scanner {
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn simulated() -> Scanner {
+    fn scanner_fixture() -> Scanner {
         Scanner::new(
             Config {
                 data: std::env::temp_dir(),
-                real: false,
+                hardware: Hardware::fixture(),
                 full_res: false,
                 focus: None,
                 reverse_arm: false,
@@ -435,17 +446,15 @@ mod tests {
             profile: Profile::High,
             settle_ms: 1000,
             confirmed: true,
-            simulation: true,
             reference_mm: None,
             cube_mm: None,
         }
     }
     #[test]
-    fn camera_reservation_and_simulation_do_not_allow_metric_scans() {
-        let scanner = simulated();
+    fn reject_legacy_requests_and_uncalibrated_metric_scans() {
+        let scanner = scanner_fixture();
         let old = r#"{"profile":"low","settleMs":1000,"confirmed":true,"simulation":true}"#;
-        let legacy: Settings = serde_json::from_str(old).unwrap();
-        assert_eq!(legacy.reference_mm, None);
+        assert!(serde_json::from_str::<Settings>(old).is_err());
         scanner.calibration.lock().unwrap().capturing = true;
         assert!(scanner.reserve(settings()).is_err());
         scanner.calibration.lock().unwrap().capturing = false;
@@ -457,12 +466,12 @@ mod tests {
                 })
                 .is_err()
         );
-        assert!(!scanner.reserve(legacy).unwrap().calibrated);
+        assert!(!scanner.reserve(settings()).unwrap().calibrated);
     }
 
     #[test]
     fn camera_profile_does_not_shadow_the_timing_calibration_in_history() {
-        let s = simulated();
+        let s = scanner_fixture();
         let mut scan = s.reserve(settings()).unwrap();
         scan.calibrated = true;
         let bytes = serde_json::to_vec(&scan).unwrap();
@@ -479,15 +488,19 @@ mod tests {
     }
 
     #[test]
+    fn missing_hardware_never_starts_a_scan() {
+        let mut s = scanner_fixture();
+        s.config.hardware.camera_available = false;
+        assert!(s.reserve(settings()).is_err());
+        s.config.hardware.camera_available = true;
+        s.config.hardware.motors_available = false;
+        assert!(s.reserve(settings()).is_err());
+        assert_eq!(s.current().state, "idle");
+    }
+
+    #[test]
     fn one_scan_at_a_time() {
-        let s = simulated();
-        assert!(
-            s.reserve(Settings {
-                simulation: false,
-                ..settings()
-            })
-            .is_err()
-        );
+        let s = scanner_fixture();
         assert!(
             s.reserve(Settings {
                 confirmed: false,
@@ -510,7 +523,7 @@ mod tests {
     }
     #[test]
     fn never_start_during_shutdown() {
-        let s = simulated();
+        let s = scanner_fixture();
         s.shutdown.store(true, Ordering::Release);
         assert!(s.reserve(settings()).is_err());
     }

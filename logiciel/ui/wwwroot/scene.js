@@ -263,9 +263,9 @@ export function create(host) {
         });
 
     return {
-        sync(id,simulation,views,first,ring,taken,state,azimuth,tilt) {
+        sync(id,views,first,ring,taken,state,azimuth,tilt) {
             rig.setViews(views);
-            preview.update({id,simulation,views,first,ring,taken,state});
+            preview.update({id,views,first,ring,taken,state});
             const stamp=[id,views,ring,taken,state,azimuth,tilt].join('/');
             if(previousPose===stamp)return;
             previousPose=stamp;
@@ -275,7 +275,7 @@ export function create(host) {
                 animation=null;angle=toA;elevation=tilt;
                 renderer.shadowMap.needsUpdate=true;
             } else if((animation?.toA??angle)!==toA || (animation?.toE??elevation)!==tilt) {
-                animation={a:angle,e:elevation,toA,toE:tilt,t:performance.now(),ms:simulation?480:320};
+                animation={a:angle,e:elevation,toA,toE:tilt,t:performance.now(),ms:320};
             }
             currentId=id;
             queue();

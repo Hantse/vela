@@ -72,7 +72,7 @@
             }
             if (scene is null) return;
             var s = Current;
-            await scene.InvokeVoidAsync("sync", s?.Id ?? "", s?.Simulation ?? true,
+            await scene.InvokeVoidAsync("sync", s?.Id ?? "",
                 s?.Views ?? Views, First, s?.Ring ?? 0, s?.Taken ?? 0, s?.State ?? "idle",
                 s?.Angle ?? 0, s?.Elevation ?? 0);
         }

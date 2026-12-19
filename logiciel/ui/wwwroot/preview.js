@@ -15,11 +15,11 @@ export function previewController(host, changeShape) {
         worker=null;
     }
     function display(mesh) {
-        const mode=mesh ? (scan.simulation?'simulation':'real') : 'cylinder';
+        const mode=mesh ? 'real' : 'cylinder';
         if(host.dataset.mesh===mode)return;
         changeShape(mesh?.positions);
         host.dataset.mesh=mode;
-        label.textContent=mesh ? (scan.simulation?'Maillage simulé':'Maillage estimé') : 'Cylindre';
+        label.textContent=mesh ? 'Maillage estimé' : 'Cylindre';
     }
     function fail(text) {
         stopWorker();
@@ -27,9 +27,9 @@ export function previewController(host, changeShape) {
         message(text || 'Aperçu impossible. Décoche puis recoche Preview pour réessayer.',true);
     }
     function build() {
-        const {id,simulation,views,first}=scan;
+        const {id,views,first}=scan;
         if(!/^scan-[0-9]+$/.test(id))return fail('Identifiant de scan invalide.');
-        const urls=simulation?[]:Array.from({length:views},(_,n)=>
+        const urls=Array.from({length:views},(_,n)=>
             new URL('api/scans/'+id+'/image_'+String(n+1).padStart(4,'0')+'.jpg',document.baseURI).href);
         message('Calcul du premier maillage…');
         try {
@@ -45,7 +45,7 @@ export function previewController(host, changeShape) {
                 }
             };
             job.onerror=()=>{if(worker===job) fail();};
-            job.postMessage({id,urls,views,simulation,elevation:first});
+            job.postMessage({id,urls,elevation:first});
         } catch {fail();}
     }
     function refresh() {
@@ -59,8 +59,7 @@ export function previewController(host, changeShape) {
         if(failed || worker)return;
         if(result) {
             display(result);
-            const mode=scan.simulation?'Démo':'Enveloppe approximative';
-            message(mode+' · '+result.used+' vues · '+(result.positions.length/9).toLocaleString('fr-FR')+' triangles');
+            message('Enveloppe approximative · '+result.used+' vues · '+(result.positions.length/9).toLocaleString('fr-FR')+' triangles');
             return;
         }
         // La dernière photo est prise avant le déplacement qui ramène le plateau à 0°.
@@ -77,7 +76,7 @@ export function previewController(host, changeShape) {
     checkbox.addEventListener('change',toggle);
     return {
         update(next) {
-            if(next.id!==scan?.id || next.simulation!==scan?.simulation) {
+            if(next.id!==scan?.id) {
                 stopWorker();
                 result=null;
                 failed=false;

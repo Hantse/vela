@@ -3,10 +3,13 @@
 from pathlib import Path
 import json
 import math
+import shutil
+import subprocess
+import sys
 import tempfile
 import numpy as np
 import pymupdf
-from plyfile import PlyElement
+from plyfile import PlyData, PlyElement
 import metric as m
 from metric import cv
 
@@ -38,6 +41,62 @@ def boards(folder):
         rot = cv.Rodrigues(rng.uniform(-.45, .45, size=3))[0]
         t = [rng.uniform(-52, 52), rng.uniform(-41, 41), rng.uniform(328, 365)]
         cv.imwrite(str(folder / f"image_{i+1:04}.jpg"), picture(img, rot, t))
+
+
+def check_pi(folder):
+    """Run the same two-file helper as the kit, without a mesh dependency."""
+    # Following an instruction to tilt the target around its centre should
+    # produce a useful view even though its mean displacement is small.
+    grid = np.zeros((54, 3), np.float32)
+    grid[:, :2] = np.mgrid[-4:5, -2.5:3.5].T.reshape(-1, 2) * 16
+    centre = np.array([0., 0., 335.])
+    front = cv.projectPoints(grid, np.zeros(3), centre, K, None)[0].reshape(-1, 1, 2)
+    tilted = cv.projectPoints(grid, np.array([.4, 0., 0.]), centre, K, None)[0].reshape(-1, 1, 2)
+    assert m.same_pose(front, front[::-1] + .1, W)
+    assert not m.same_pose(front, tilted, W)
+
+    app = folder.parent / "pi"
+    app.mkdir()
+    root = Path(__file__).resolve().parents[1]
+    script = shutil.copy(root / "logiciel/calibrate.py", app)
+    shutil.copy(root / "reconstruction/metric.py", app)
+    (app / "plyfile.py").write_text("raise ImportError('Not installed on the Pi')\n")
+
+    def run(*args, fail=False):
+        proc = subprocess.run([sys.executable, "-X", "utf8", script, *map(str, args)], cwd=folder,
+                              capture_output=True, encoding="utf-8", timeout=60)
+        if fail:
+            assert proc.returncode != 0 and not proc.stdout and "Traceback" not in proc.stderr, proc
+            return proc.stderr
+        assert proc.returncode == 0, proc
+        return json.loads(proc.stdout)
+
+    assert run("check") == {"ok": True}
+    cues = set()
+    for i in range(1, 13):
+        result = run("inspect", W, H, f"image_{i:04}.jpg", i - 1)
+        assert result["accepted"], result
+        cues.add(result["message"])
+    assert len(cues) == 12
+    assert "déjà" in run("inspect", W, H, "image_0002.jpg", 12)["message"]
+    sample = m.gray(folder / "image_0013.jpg", W, H)
+    for image in (np.full_like(sample, 255), cv.GaussianBlur(sample, (0, 0), 5)):
+        cv.imwrite(str(folder / "candidate.jpg"), image)
+        assert not run("inspect", W, H, "candidate.jpg", 12)["accepted"]
+
+    assert "12" in run("solve", W, H, 16, 11, fail=True)
+    # Ignore all uncommitted shots, even broken JPEGs. Use only the first 12.
+    (folder / "candidate.jpg").write_bytes(b"partial")
+    result = run("solve", W, H, 16, 12)
+    print("Pi intrinsics", result)
+    assert abs(result["params"][0]/F-1) < .02 and result["rms"] < .75 and result["used"] == 12
+    cache = folder / "corners.json"
+    original = cache.read_bytes()
+    cache.write_text("{broken")
+    assert run("solve", W, H, 16, 12)["used"] == 12
+    cache.write_bytes(original)
+    (folder / "image_0004.jpg").write_bytes(b"truncated")
+    assert "incompatible" in run("solve", W, H, 16, 12, fail=True)
 
 
 def ring(folder):
@@ -88,7 +147,7 @@ def cube_mesh(path, *, yaw=7, missing=None, offset=(2., -3.), sparse=False):
         vertices[key] = xyz[:, i]
     faces = np.empty(sum(map(len, triangles)), dtype=[("vertex_indices", "i4", (3,))])
     faces["vertex_indices"] = np.vstack(triangles)
-    m.PlyData([PlyElement.describe(vertices, "vertex"), PlyElement.describe(faces, "face")]).write(str(path))
+    PlyData([PlyElement.describe(vertices, "vertex"), PlyElement.describe(faces, "face")]).write(str(path))
     return size
 
 
@@ -129,6 +188,7 @@ def check(root):
     result = m.solve(cal, W, H, 16)
     print("Estimated intrinsics", result)
     assert abs(result["params"][0]/F-1) < .02 and result["rms"] < .75
+    check_pi(cal)
     ring(scan)
     groups, focal = m.observations(scan, scan)
     assert len(groups) == 12
@@ -151,12 +211,12 @@ def check(root):
                    "end_header\n0 0 0\n2 0 0\n0 1 0\n3 0 1 2\n")
     for mode in ("ascii", "binary"):
         if mode == "binary":
-            raw = m.PlyData.read(str(ply))
+            raw = PlyData.read(str(ply))
             raw.text = False
             raw.write(str(ply))
         output = root / (mode + ".ply")
         m.write_mesh(ply, output, report)
-        mesh = m.PlyData.read(str(output))
+        mesh = PlyData.read(str(output))
         assert abs(mesh["vertex"]["x"][1] - 20) < .1 and "Vela units mm" in mesh.comments
         assert list(mesh["face"]["vertex_indices"][0]) == [0,1,2]
 

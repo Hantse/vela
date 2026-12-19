@@ -20,9 +20,10 @@ public partial class App
 
     bool Busy => status?.State is "running" or "stopping";
     bool Tracking => status is { Total: > 0 } && !edited;
-    bool HasPhoto => Tracking && status is { Simulation: false, Photo.Length: > 0 };
-    bool CanStart => online && !Busy && !sending && status is not null && (status.Simulation || confirmed)
-                     && !calibration.CameraBusy && (!calibration.Metric || (!status.Simulation && calibration.ReferenceMm.HasValue))
+    bool HasPhoto => Tracking && status is { Photo.Length: > 0 };
+    bool HardwareReady => status is { CameraAvailable: true, MotorsAvailable: true };
+    bool CanStart => online && !Busy && !sending && HardwareReady && confirmed
+                     && !calibration.CameraBusy && (!calibration.Metric || calibration.ReferenceMm.HasValue)
                      && (!checkCube || CubeReady && CubeDimensions is not null)
                      && DateTime.UtcNow - lastStatus < TimeSpan.FromSeconds(6);
     static string MeshLabel(bool metric) => metric ? "Maillage PLY · mm" : "Maillage PLY";
@@ -129,9 +130,10 @@ public partial class App
     {
         if (next is null || next.State is not ("idle" or "running" or "stopping" or "completed" or "cancelled" or "error"))
             throw new InvalidDataException();
-        if (status?.Id != next.Id || status?.State != next.State || status?.Simulation != next.Simulation)
+        if (status?.Id != next.Id || status?.State != next.State ||
+            status?.CameraAvailable != next.CameraAvailable || status.MotorsAvailable != next.MotorsAvailable)
         {
-            if (next.State is "running" or "stopping" || status?.Id != next.Id || next.Simulation)
+            if (next.State is "running" or "stopping" || status?.Id != next.Id || !next.CameraAvailable || !next.MotorsAvailable)
                 ClearCube();
             if (next.CubeMm is not null || status?.CubeMm is not null) lastNode = DateTime.MinValue;
             confirmed = edited = false;
@@ -170,7 +172,7 @@ public partial class App
     async Task Start()
     {
         if (!CanStart) return;
-        var settings = new Settings(profile.Id, settleMs, true, status!.Simulation, calibration.ReferenceMm,
+        var settings = new Settings(profile.Id, settleMs, confirmed, calibration.ReferenceMm,
                                     checkCube ? CubeDimensions : null);
         await Submit("api/scans", JsonContent.Create(settings, Api.Default.Settings));
     }

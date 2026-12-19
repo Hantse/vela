@@ -104,8 +104,7 @@ impl Broker {
             return;
         }
         job.waiting_for_capture = false;
-        if scan.state == "completed" && !scan.simulation && scan.taken == job.count && job.count > 0
-        {
+        if scan.state == "completed" && scan.taken == job.count && job.count > 0 {
             job.message = "En attente du nœud pour le contrôle du cube.";
         } else if scan.state == "cancelled" {
             job.fail("Capture du cube annulée.");
@@ -242,7 +241,7 @@ async fn enqueue(
         .ok()
         .flatten()
         .ok_or_else(|| error(Code::NOT_FOUND, "Scan inconnu."))?;
-    if entry.simulation || entry.state != "completed" || entry.taken != entry.total {
+    if entry.state != "completed" || entry.taken != entry.total {
         return Err(error(Code::CONFLICT, "Sélectionne un scan réel terminé."));
     }
     if entry
@@ -603,7 +602,7 @@ mod tests {
             Scanner::new(
                 Config {
                     data: dir,
-                    real: true,
+                    hardware: crate::scan::Hardware::fixture(),
                     full_res: false,
                     focus: Some(4.0),
                     reverse_arm: false,
@@ -632,7 +631,7 @@ mod tests {
     }
 
     fn cube_settings() -> Settings {
-        serde_json::from_value(json!({"profile":"low","settleMs":1000,"simulation":false,
+        serde_json::from_value(json!({"profile":"low","settleMs":1000,
             "confirmed":true,"referenceMm":140.0,"cubeMm":[49.5,50.0,50.25]}))
         .unwrap()
     }
@@ -659,10 +658,6 @@ mod tests {
             },
             Settings {
                 confirmed: false,
-                ..cube_settings()
-            },
-            Settings {
-                simulation: true,
                 ..cube_settings()
             },
         ] {
@@ -833,7 +828,6 @@ mod tests {
         let settings = |mm| Settings {
             profile: Profile::Low,
             settle_ms: 1000,
-            simulation: false,
             confirmed: true,
             reference_mm: Some(mm),
             cube_mm: None,
@@ -864,7 +858,7 @@ mod tests {
             let id = "scan-10";
             let dir = s.config.data.join(id);
             fs::create_dir(&dir).unwrap();
-            let meta = json!({"id":id,"startedAt":1,"simulation":false,"state":"completed","profile":"low",
+            let meta = json!({"id":id,"startedAt":1,"state":"completed","profile":"low",
                 "taken":16,"total":16,"referenceMm":reference,"metric":true});
             fs::write(dir.join("manifest.json"), meta.to_string()).unwrap();
             assert!(!archive::read(&dir).unwrap().metric);

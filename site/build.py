@@ -27,7 +27,7 @@ for path in ("index.html", "style.css", "site.js", "scene.js", "docs.css", "docs
     shutil.copyfile(SITE / path, OUT / path)
 for path in ("three.module.min.js", "three.core.min.js", "OrbitControls.js", "three-LICENSE.txt"):
     shutil.copyfile(VENDOR / path, ASSETS / path)
-for path in ("vela-targets-a4.pdf", "vela-check-cube-50mm.stl"):
+for path in ("vela-targets-a4.pdf", "vela-check-cube-50mm.stl", "vela-assembly.pdf"):
     shutil.copyfile(ROOT / "docs" / path, OUT / path)
 for path in ("Visite.html", "Nomenclature.csv", "Scanner.step", "LICENSE.md"):
     shutil.copyfile(ROOT / path, OUT / path)
@@ -40,6 +40,8 @@ with zipfile.ZipFile(OUT / "Vela.zip", "w", zipfile.ZIP_DEFLATED) as archive:
     for source in stls:
         shutil.copyfile(source, OUT / "STL" / source.name)
     files = [*stls, *logos, SITE / 'assets/targets.svg', ROOT / "docs/vela-targets-a4.pdf",
+             ROOT / "docs/vela-assembly.pdf", ROOT / "docs/assembly_guide.py",
+             ROOT / "docs/assembly_render.cjs", ROOT / "Visite.html",
              ROOT / "docs/vela-check-cube-50mm.stl", ROOT / "Nomenclature.csv", ROOT / "LICENSE.md",
              *sorted((ROOT / "LICENSES").glob("*.txt")),
              *(ROOT / n for n in ("plateau.py", "bras.py", "socle.py", "Scanner.py", "marque.py",

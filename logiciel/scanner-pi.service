@@ -11,6 +11,7 @@ StateDirectory=scanner-pi
 StateDirectoryMode=0750
 UMask=0027
 Environment=SCANNER_WEB=/opt/scanner-pi/wwwroot SCANNER_DATA=/var/lib/scanner-pi
+Environment=PATH=/usr/bin:/bin:/usr/local/bin
 EnvironmentFile=/etc/scanner-pi.env
 ExecStart=/opt/scanner-pi/scanner-pi serve
 Restart=on-failure

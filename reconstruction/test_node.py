@@ -277,7 +277,7 @@ def test(base):
         port = sock.getsockname()[1]
     url = f"http://127.0.0.1:{port}"
     token = secrets.token_hex(32)
-    env = dict(os.environ, SCANNER_PORT=str(port), SCANNER_WEB=str(base / "web"), SCANNER_REAL="0",
+    env = dict(os.environ, SCANNER_PORT=str(port), SCANNER_WEB=str(base / "web"),
                SCANNER_DATA=str(base / "scans"), VELA_NODE_TOKEN=token, VELA_PI_URL=url,
                VELA_WORK=str(base / "work"), VELA_COLMAP=str(fake))
 
@@ -314,12 +314,16 @@ def test(base):
             with request.urlopen(url + path, timeout=5) as response:
                 assert response.headers.get_content_type() == "text/html"
                 assert response.read() == b"<title>Vela</title>"
-        assert api("calibration")["simulation"]
+        assert not api("calibration")["cameraAvailable"]
+        assert not api("status")["motorsAvailable"]
+        assert "simulation" not in api("status")
+        api("scans", b'{"profile":"low","settleMs":1000,"confirmed":true}', code=409)
+        api("calibration/capture", b"", code=409)
         api("calibration/solve", b'{"squareMm":16}', code=409)
         api("calibration/unknown", code=404)
         api("node/claim", b"", code=401)
         api("node/claim", b"", "0" * 64, code=401)
-        api("reconstruction/scan-2", b"", code=409)
+        api("reconstruction/scan-2", b"", code=404)
         api("reconstruction/scan-999", b"", code=404)
         start = "reconstruction/scan-1"
         assert api(start, b"")["state"] == "queued"

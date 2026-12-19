@@ -1,4 +1,4 @@
-"""Vela's optional OpenCV worker. Called by the Rust node, never by the Pi."""
+"""Vela optical calibration (Pi and PC) and metric reconstruction (PC only)."""
 # SPDX-License-Identifier: GPL-3.0-only
 import argparse
 from collections import defaultdict
@@ -11,14 +11,14 @@ import sys
 try:
     import cv2 as cv
     import numpy as np
-    from plyfile import PlyData
 except ImportError as exc:
+    if __name__ != "__main__":
+        raise
     print(f"{exc}. Install requirements-metric.txt in the node's Python environment.", file=sys.stderr)
     sys.exit(3)
 
 cv.setNumThreads(2)
 PATTERN = (9, 6)
-MARKERS = cv.aruco.getPredefinedDictionary(cv.aruco.DICT_4X4_50)
 
 
 def require(ok, message):
@@ -35,32 +35,65 @@ def gray(path, width, height):
     return image
 
 
+def board_corners(frame, max_side=1600, *, check_sharpness=False):
+    """Detect on a reduced image, then refine in full-resolution sensor coordinates."""
+    height, width = frame.shape
+    factor = min(1., max_side / max(width, height))
+    small = cv.resize(frame, None, fx=factor, fy=factor, interpolation=cv.INTER_AREA)
+    found, corners = cv.findChessboardCornersSB(small, PATTERN)
+    require(found, "Board not found")
+    if check_sharpness:
+        # Width in pixels of the 10–90% transition across light/dark boundaries.
+        for vertical in (False, True):
+            edge, black, white, _ = cv.estimateChessboardSharpness(
+                small, PATTERN, corners, vertical=vertical)[0]
+            require(0 < edge <= 3.5 and white - black >= 35, "Blurred board")
+    corners = ((corners + .5) * np.array([width/small.shape[1], height/small.shape[0]]) - .5).astype(np.float32)
+    return cv.cornerSubPix(frame, corners, (5, 5), (-1, -1),
+                           (cv.TERM_CRITERIA_EPS | cv.TERM_CRITERIA_COUNT, 25, .02)).reshape(-1, 1, 2)
+
+
+def same_pose(corners, ref, width):
+    # Numbering can run in either direction. A board tilted around its centre
+    # moves very little on average, yet its opposite edges change length.
+    def taper(view):
+        quad = view[[0, 8, 53, 45], 0]
+        edges = np.linalg.norm(np.roll(quad, -1, axis=0) - quad, axis=1)
+        return (edges[:2] - edges[2:]) / np.maximum(edges[:2] + edges[2:], 1)
+
+    for candidate in (corners, corners[::-1]):
+        if np.linalg.norm(candidate - ref, axis=2).mean() < .012 * width:
+            return np.max(np.abs(taper(candidate) - taper(ref))) < .025
+    return False
+
+
+def validate_view(corners, points, width, height):
+    require(corners.shape == (54, 1, 2) and np.isfinite(corners).all()
+            and (corners >= 0).all() and (corners < [width, height]).all(), "Invalid corners")
+    require(cv.contourArea(cv.convexHull(corners)) >= .025 * width * height, "Board too small")
+    require(not any(same_pose(corners, ref, width) for ref in points), "Duplicate board")
+
+
 def solve(images, width, height, square):
-    require(1 <= square <= 100 and min(width, height) >= 240, "Invalid board or camera dimensions")
     paths = sorted(p for p in images.iterdir() if p.suffix.lower() in (".jpg", ".jpeg"))
     require(12 <= len(paths) <= 24, "Take 12 to 24 different photographs")
-    grid = np.zeros((54, 3), np.float32)
-    grid[:, :2] = np.mgrid[0:9, 0:6].T.reshape(-1, 2) * square
     points = []
     for path in paths:
         frame = gray(path, width, height)
-        factor = min(1., 1600 / max(width, height))
-        small = cv.resize(frame, None, fx=factor, fy=factor, interpolation=cv.INTER_AREA)
-        found, corners = cv.findChessboardCornersSB(small, PATTERN)
-        if not found:
-            continue
-        corners = ((corners + .5) * np.array([width/small.shape[1], height/small.shape[0]]) - .5).astype(np.float32)
-        corners = cv.cornerSubPix(frame, corners, (5, 5), (-1, -1),
-                                  (cv.TERM_CRITERIA_EPS | cv.TERM_CRITERIA_COUNT, 25, .02)).reshape(-1, 1, 2)
-        if cv.contourArea(cv.convexHull(corners)) < .025 * width * height:
-            continue
-        # Reject near duplicates, including reversed chessboard numbering.
-        if any(min(np.linalg.norm(corners - ref, axis=2).mean(),
-                   np.linalg.norm(corners[::-1] - ref, axis=2).mean()) < .012 * width
-               for ref in points):
+        try:
+            corners = board_corners(frame)
+            validate_view(corners, points, width, height)
+        except ValueError:
             continue
         points.append(corners)
+    return solve_points(points, width, height, square)
+
+
+def solve_points(points, width, height, square):
+    require(1 <= square <= 100 and min(width, height) >= 240, "Invalid board or camera dimensions")
     require(len(points) >= 10, "Fewer than 10 usable, distinct board views")
+    grid = np.zeros((54, 3), np.float32)
+    grid[:, :2] = np.mgrid[0:9, 0:6].T.reshape(-1, 2) * square
     for attempt in range(2):
         rms, k, dist, rotations, _, _, _, errors = cv.calibrateCameraExtended(
             [grid] * len(points), points, (width, height), None, None, flags=cv.CALIB_FIX_K3)
@@ -114,7 +147,8 @@ def observations(images, model):
     k = np.array([[fx, 0, cx - .5], [0, fy, cy - .5], [0, 0, 1.]])
     params = cv.aruco.DetectorParameters()
     params.cornerRefinementMethod = cv.aruco.CORNER_REFINE_SUBPIX
-    detector = cv.aruco.ArucoDetector(MARKERS, params)
+    dictionary = cv.aruco.getPredefinedDictionary(cv.aruco.DICT_4X4_50)
+    detector = cv.aruco.ArucoDetector(dictionary, params)
     groups = defaultdict(list)
     for name, camera_id, r, t in poses(model):
         require(camera_id == camera[0], "Unknown camera")
@@ -301,6 +335,8 @@ def measure_cube(vertices, frame):
 
 
 def write_mesh(src, dst, report):
+    from plyfile import PlyData
+
     mesh = PlyData.read(str(src), mmap=False)
     require(mesh["vertex"].count and mesh["face"].count, "Empty surface")
     for axis in "xyz":

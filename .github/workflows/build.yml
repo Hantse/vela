@@ -58,7 +58,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: |
-          python -m pip install -r requirements.txt
+          python -m pip install -r requirements.txt reportlab pillow
           python marque.py
           python controle.py
           python controle_plateau.py
@@ -66,6 +66,8 @@ jobs:
           python Scanner.py
           python impression.py
           python visite.py
+          python docs/assembly_guide.py
+          test -s docs/vela-assembly.pdf
       - uses: actions/upload-artifact@v4
         with:
           name: mechanics
@@ -73,6 +75,7 @@ jobs:
             Scanner.step
             STL/*.stl
             Visite.html
+            docs/vela-assembly.pdf
             docs/logo/*.svg
           if-no-files-found: error
 
@@ -89,6 +92,10 @@ jobs:
         run: |
           python -m pip install -r reconstruction/requirements-metric.txt pymupdf
           python reconstruction/test_metric.py
+      - name: Calibrate through the Pi API with test camera frames and no PC node
+        run: |
+          cargo build --locked --manifest-path logiciel/Cargo.toml
+          python logiciel/test_calibration.py logiciel/target/debug/scanner-pi
 
   reconstruction:
     runs-on: ${{ matrix.os }}

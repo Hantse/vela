@@ -64,25 +64,40 @@ async fn gate(req: Request, next: Next) -> Response {
     next.run(req).await
 }
 
-async fn status(State(s): State<Shared>) -> Json<Status> {
-    Json(s.current())
+#[derive(serde::Serialize)]
+struct DeviceStatus {
+    #[serde(flatten)]
+    status: Status,
+    #[serde(flatten)]
+    hardware: scan::Hardware,
 }
-async fn cancel(State(s): State<Shared>) -> Json<Status> {
-    Json(s.cancel())
+
+fn report(s: &Shared, status: Status) -> Json<DeviceStatus> {
+    Json(DeviceStatus {
+        status,
+        hardware: s.config.hardware.clone(),
+    })
+}
+
+async fn status(State(s): State<Shared>) -> Json<DeviceStatus> {
+    report(&s, s.current())
+}
+async fn cancel(State(s): State<Shared>) -> Json<DeviceStatus> {
+    report(&s, s.cancel())
 }
 
 async fn start(
     State(s): State<Shared>,
     body: Result<Json<Settings>, JsonRejection>,
-) -> Result<Json<Status>, ApiError> {
+) -> Result<Json<DeviceStatus>, ApiError> {
     let Json(settings) =
         body.map_err(|_| error(Code::BAD_REQUEST, "Profil ou paramètres invalides."))?;
     let status = s
         .reserve(settings)
         .map_err(|msg| error(Code::CONFLICT, msg))?;
-    let initial = status.clone();
-    tokio::task::spawn_blocking(move || s.execute(initial));
-    Ok(Json(status))
+    let response = report(&s, status.clone());
+    tokio::task::spawn_blocking(move || s.execute(status));
+    Ok(response)
 }
 
 async fn history(State(s): State<Shared>) -> Result<Json<Vec<archive::Entry>>, ApiError> {
@@ -189,13 +204,13 @@ async fn serve(stop: Arc<AtomicBool>, shutdown: Arc<AtomicBool>) -> Result<(), S
     }
     let data = PathBuf::from(env::var_os("SCANNER_DATA").unwrap_or_else(|| "scans".into()));
     fs::create_dir_all(&data).map_err(|e| e.to_string())?;
-    let real = flag("SCANNER_REAL")?;
-    if real && !cfg!(target_os = "linux") {
-        return Err("Mode réel réservé au Pi Zero 2 W.".into());
+    let hardware = scan::Hardware::probe();
+    if !hardware.hardware_message.is_empty() {
+        eprintln!("{}", hardware.hardware_message);
     }
     let config = Config {
         data,
-        real,
+        hardware,
         focus: match env::var("SCANNER_LENS_POSITION") {
             Ok(value) => Some(camera::parse_focus(&value)?),
             Err(env::VarError::NotPresent) => None,
@@ -247,10 +262,7 @@ async fn serve(stop: Arc<AtomicBool>, shutdown: Arc<AtomicBool>) -> Result<(), S
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", port))
         .await
         .map_err(|e| e.to_string())?;
-    println!(
-        "Vela • {} • http://127.0.0.1:{port}/",
-        if real { "réel" } else { "simulation" }
-    );
+    println!("Vela • http://127.0.0.1:{port}/");
     axum::serve(listener, app)
         .with_graceful_shutdown(async move {
             while !shutdown.load(Ordering::Acquire) {
@@ -280,9 +292,7 @@ fn run() -> Result<(), String> {
             .block_on(serve(stop, shutdown)),
         Some("plateau" | "bras") => bench::run(&args, &stop),
         Some("-h" | "--help") | None => {
-            println!(
-                "scanner-pi serve\nscanner-pi plateau|bras [--monte] [--inverse] [--tester]\nSimulation par défaut."
-            );
+            println!("scanner-pi serve\nscanner-pi plateau|bras [--monte] [--inverse] --tester");
             Ok(())
         }
         _ => Err("Commande invalide. Consulte scanner-pi --help.".into()),

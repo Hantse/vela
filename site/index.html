@@ -74,7 +74,10 @@
     <div class="eyebrow"><em></em>01 &nbsp; / &nbsp; Assembly</div>
     <div class="spread">
       <h2>Build Vela<span>.</span></h2>
-      <a class="inline" href="docs/assembly/">Full guide <svg><use href="#next"/></svg></a>
+      <div class="manual-links">
+        <a class="inline" href="docs/assembly/">Full guide <svg><use href="#next"/></svg></a>
+        <a class="btn" href="vela-assembly.pdf" download>Assembly manual <small>PDF</small> <svg><use href="#dl"/></svg></a>
+      </div>
     </div>
     <p class="notice"><strong>Digital prototype.</strong> The physical build is still untested. Measure your hardware before printing the largest parts.</p>
     <div class="build">
@@ -140,7 +143,7 @@
     <h2>From photos to mesh<span>.</span></h2>
     <div class="flow">
       <article><h3>Capture on the Pi</h3>
-        <p>The Pi Zero 2 W controls both motors through a Waveshare HAT. The Blazor app talks to a Rust API on the Pi. Test in simulation first and set the arm level before each scan.</p>
+        <p>The Pi checks the camera and GPIO controller at startup. The Blazor app shows which functions are available. Level the arm and confirm the setup before starting a scan.</p>
         <a class="inline" href="docs/raspberry-pi/">Install the Pi kit <svg><use href="#next"/></svg></a>
       </article>
       <article><h3>Reconstruct on your PC</h3>
@@ -151,7 +154,7 @@
     <div class="targets" id="calibration">
       <div>
         <h3>Calibrate the camera</h3>
-        <p>Print both pages at 100%. Use the chessboard to estimate lens distortion and the marker disc to set the scale. Check the dimensions with the <a href="docs/calibration/#5-run-an-automatic-cube-check">50 mm test cube</a>.</p>
+        <p>Print at 100% and start calibration in the Pi app. Tilt the chessboard as prompted. The Pi captures 12 distinct views and saves the lens profile locally. Use the disc for scale and the <a href="docs/calibration/#5-run-an-automatic-cube-check">50 mm cube</a> to check dimensions.</p>
         <a class="inline" href="docs/calibration/">Calibration guide <svg><use href="#next"/></svg></a>
       </div>
       <img src="assets/targets.svg" width="270" height="154" alt="The removable marker disc beside the calibration chessboard">
