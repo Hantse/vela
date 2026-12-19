@@ -5,6 +5,7 @@ mod camera;
 mod cube;
 mod motion;
 mod profile;
+mod publishing;
 mod reconstruction;
 mod scan;
 mod timing;
@@ -228,6 +229,7 @@ async fn serve(stop: Arc<AtomicBool>, shutdown: Arc<AtomicBool>) -> Result<(), S
     )?);
     let api = Router::new()
         .merge(reconstruction::routes(broker))
+        .merge(publishing::routes())
         .route("/status", get(status))
         .route("/scans", get(history).post(start))
         .route("/stop", post(cancel))
